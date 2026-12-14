@@ -62,20 +62,26 @@ function valid(rg, c) {
   // 5. a future migration chain runs in order (simulated with temporary MIGRATE steps)
   const M = rg.MIGRATE, to = rg.SAVE_V + 2, had = { ...M };
   M[rg.SAVE_V + 1] = c => { for (const id in c.league) for (const p of c.league[id]) p.inj = 0; c.log.push("m1"); };
-  M[rg.SAVE_V + 2] = c => { c.season = { wk: c.week }; c.log.push("m2"); };
+  M[rg.SAVE_V + 2] = c => { c.future = { wk: c.week }; c.log.push("m2"); };
   const um = rg.upgradeSave(fresh, to);
-  ok(um.why === "migrated" && um.c.v === to && um.c.season.wk === fresh.week && um.c.log.join() === "m1,m2", "migration steps run in order and set v");
+  ok(um.why === "migrated" && um.c.v === to && um.c.future.wk === fresh.week && um.c.log.join() === "m1,m2", "migration steps run in order and set v");
   ok(Object.values(um.c.league).flat().every(p => p.inj === 0), "migration step reaches every player");
-  ok(fresh.v === rg.SAVE_V && !fresh.season, "migration works on a copy");
+  ok(fresh.v === rg.SAVE_V && !fresh.future, "migration works on a copy");
   delete M[rg.SAVE_V + 2]; let threw = false; try { rg.upgradeSave(fresh, to); } catch (e) { threw = true; }
   ok(threw, "a missing migration step throws instead of half-upgrading");
   for (const k of Object.keys(M)) if (!(k in had)) delete M[k];
 
-  // 6. real Load button: v4 save opens as-is, no backup; v3 save regenerates and is backed up
+  // 6. real Load button: a current save opens as-is with no backup; an older save is migrated and backed up;
+  //    a v3 save regenerates and is backed up
   const fx4 = JSON.parse(fs.readFileSync(path.join(FIX, "save-v4.json"), "utf8"));
+  const cur = fs.existsSync(path.join(FIX, `save-v${rg.SAVE_V}.json`)) ? JSON.parse(fs.readFileSync(path.join(FIX, `save-v${rg.SAVE_V}.json`), "utf8")) : null;
+  ok(!!cur, `fixture for the current version (save-v${rg.SAVE_V}.json) exists`);
+  if (cur) { await rg.dbPut("slot0", cur); await rg.loadAll(); await click({ a: "load", i: "0" });
+    ok(rg.S.view === "home" && J(rg.S.career) === J(cur), "Load opens a current save without changing it");
+    ok((await rg.dbGet("backup0")) === undefined, "no backup written when nothing changed"); }
   await rg.dbPut("slot1", fx4); await rg.loadAll(); await click({ a: "load", i: "1" });
-  ok(rg.S.view === "home" && rg.S.career.team === fx4.team && J(rg.S.career.league) === J(fx4.league), "Load opens a v4 save without changing players");
-  ok((await rg.dbGet("backup1")) === undefined, "no backup written when nothing changed");
+  ok(rg.S.view === "home" && rg.S.career.team === fx4.team && J(rg.S.career.league) === J(fx4.league) && rg.S.career.v === rg.SAVE_V, "Load migrates a v4 save without changing players");
+  if (rg.SAVE_V > 4) ok(J(await rg.dbGet("backup1")) === J(fx4), "original v4 save kept under backup1");
   const v3 = clone(fx4); v3.v = 3; await rg.dbPut("slot2", v3); await click({ a: "load", i: "2" });
   ok(rg.S.career.v === rg.SAVE_V && rg.S.career.team === fx4.team, "Load regenerates a v3 save");
   ok(J(await rg.dbGet("backup2")) === J(v3), "original v3 save kept under backup2");

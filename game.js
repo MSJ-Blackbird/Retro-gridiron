@@ -178,6 +178,7 @@ function clockOut(cont){const g=G;
   if(g.q==1||g.q==3){g.q++;g.clk=g.Q;return show("END OF Q"+(g.q-1),"Teams switch ends",1.8,cont)}
   if(g.q==2)return show("HALFTIME",line(),3.4,()=>{g.q=3;g.clk=g.Q;g.rcv0=="op"?kickoff():oppDrive("2ND HALF KICKOFF",kickStart(),0)});
   if(g.q==4&&g.sc[0]==g.sc[1])return show("OVERTIME",line()+"   Both teams get the ball, then next score wins",3.6,()=>{g.q=5;g.clk=g.Q;g.ot={n:0};toss()});
+  if(g.po&&g.sc[0]==g.sc[1])return show("ANOTHER OVERTIME",line()+"   Playoff games cannot end in a tie: next score wins",3,()=>{g.q++;g.clk=g.Q;toss()});
   over("")}
 function td(){const g=G;g.sc[0]+=6;g.kr=false;g.bn=null;if(g.ot&&g.ot.n>=1&&g.sc[0]>g.sc[1])return over("TOUCHDOWN - YOU WIN");g.ph="pat";gui()}
 function xp(){const g=G,ok=Math.random()<xpP();if(ok)g.sc[0]++;myEnd(ok?"EXTRA POINT GOOD":"EXTRA POINT MISSED",kickStart(),0)}
@@ -204,8 +205,8 @@ function special(k){const g=G,x=g.x;
 function fin(){const g=G,f=g.nx;g.nx=null;if(f)f()}
 function final(){const g=G;g.ph="end";g.bn=null;gui()}
 function finish(save){const c=S.career;if(save){const w=G.sc[0]>G.sc[1],l=G.sc[0]<G.sc[1];c.rec=c.rec||{w:0,l:0,t:0};w?c.rec.w++:l?c.rec.l++:c.rec.t++;
-  c.log.push({wk:c.week,opp:G.opp.id,s:G.sc.slice()});c.week=Math.min(c.week+1,18);c.fans=cl(c.fans+(w?4:l?-4:0),0,100);c.morale=cl(c.morale+(w?3:l?-3:0),0,100)}
-  cancelAnimationFrame(G.raf);G.el0.remove();G=null;S.view="home";if(save)window.save();render()}
+  c.log.push({yr:c.year,wk:c.week,opp:G.opp.id,s:G.sc.slice()});if(window.RGS2&&c.season)RGS2.gameDone(c,G.sc[0],G.sc[1])}
+  cancelAnimationFrame(G.raf);G.el0.remove();G=null;S.view=save&&c.season&&c.season.last?"weekres":"home";if(save)window.save();render()}
 // play-call menu: the active playbook, marked against the look the defense is showing
 function pmenu(){const g=G,L=LOOKS[g.look],tag=id=>PB[id].good.includes(g.look)?["#3ddc4f","▲ good vs this look"]:PB[id].bad.includes(g.look)?["#ff5a3c","▼ weak vs this look"]:["#fff",""];
   return`<div style="position:fixed;left:40px;right:40px;top:26px;bottom:30px;background:#0b1428f2;border:2px solid #fff;border-radius:8px;padding:8px;overflow:auto;text-align:left;font-size:12px">
@@ -298,10 +299,10 @@ function step(dt){const g=G;g.time+=dt;g.dtf=dt;g.shk=Math.max(0,(g.shk||0)-dt);
   else if(p=="pocket"||p=="fly"||p=="run"){g.t+=dt;g.clk-=dt*CLK;p=="run"?carry(dt):air(dt);if(G&&G.ph!="dead")sep()}
   else if(p=="dead"){g.tm-=dt;if(g.bq){g.bd-=dt;if(g.bd<=0){g.bn=g.bq;g.bq=null;g.bt=1.3}}if(g.tm<=0)after()}else if(p=="sim"){g.tm-=dt;if(g.tm<=0)fin()}
   else if(p=="pre"&&g.wait>0){g.wait-=dt;if(g.wait<=0)gui()}}
-window.startGame=(c,oppId)=>{CROWD=null;const my0=T(c.team),opp=T(oppId),el0=document.createElement("div"),cv=document.createElement("canvas"),gu=document.createElement("div");
+window.startGame=(c,oppId,opt)=>{opt=opt||{};CROWD=null;const my0=T(c.team),opp=T(oppId),el0=document.createElement("div"),cv=document.createElement("canvas"),gu=document.createElement("div");
   el0.style.cssText="position:fixed;inset:0;z-index:20;background:#000;touch-action:none";gu.style.cssText="position:absolute;left:0;right:0;bottom:6px;text-align:center;z-index:2";el0.appendChild(cv);el0.appendChild(gu);document.body.appendChild(el0);
   const dpr=window.devicePixelRatio||1,W=innerWidth,H=innerHeight;PY=(H-34)/FW;cv.width=W*dpr;cv.height=H*dpr;cv.style.cssText="width:100%;height:100%;display:block";const ctx=cv.getContext("2d");ctx.scale(dpr,dpr);
-  const Q=(S.set.qmins||2)*60;G={my:c.league[my0.id],op:c.league[opp.id],my0,opp,mc:{c1:my0.c1,c2:my0.c2},dc:{c1:opp.c1,c2:opp.c2},el0,gui:gu,ctx,W,H,Q,q:1,clk:Q,sc:[0,0],x:25,down:1,ytg:10,fd:35,gs:new Map(),fc:{},pb:(()=>{const a=(c.pb||[]).filter(id=>PB[id]);return a.length?a:PBIDS.slice()})(),pid:null,look:null,z:1,cv,dpr,time:0,over:false,go:false,df:DIFF[S.set.diff]||DIFF.normal,ot:null,rcv0:null,kr:false,pat:false,fx:[],shk:0,away:!!(window.RGS&&RGS.clash(my0,opp))};
+  const Q=(S.set.qmins||2)*60;G={my:c.league[my0.id],op:c.league[opp.id],my0,opp,mc:{c1:my0.c1,c2:my0.c2},dc:{c1:opp.c1,c2:opp.c2},el0,gui:gu,ctx,W,H,Q,q:1,clk:Q,sc:[0,0],x:25,down:1,ytg:10,fd:35,gs:new Map(),fc:{},pb:(()=>{const a=(c.pb||[]).filter(id=>PB[id]);return a.length?a:PBIDS.slice()})(),pid:null,look:null,z:1,cv,dpr,time:0,over:false,go:false,df:DIFF[S.set.diff]||DIFF.normal,ot:null,rcv0:null,kr:false,pat:false,fx:[],shk:0,away:!!(window.RGS&&RGS.clash(my0,opp)),po:!!opt.po};
   const g=G,mx=e=>g.fl<0?g.W-e.clientX:e.clientX;
   el0.addEventListener("pointerdown",e=>{if((e.target.closest&&e.target.closest("button"))||g.pm)return;g.inp={on:1,x0:mx(e),y0:e.clientY,x:mx(e),y:e.clientY,t0:e.timeStamp}});
   el0.addEventListener("pointermove",e=>{if(g.inp.on){g.inp.x=mx(e);g.inp.y=e.clientY}});

@@ -42,6 +42,8 @@ async function main() {
   for (let gi = 0; gi < OPT.games; gi++) {
     const err = e => { tot.errors.push(`game ${gi + 1}: ${e}`); };
     try {
+      // v2.8 season: sim weeks without a game for us (missed playoffs / eliminated), start the next season when it ends
+      for (let k = 0; k < 30 && ctx.RGS2 && S.career.season && !ctx.RGS2.myGame(S.career); k++) { await click({ a: S.career.season.ph === "done" ? "nextyr" : "simwk" }); tot.simmed = (tot.simmed || 0) + 1; }
       await click({ a: "play" });
       const d = ctx.startGame.dbg(), g = d.g, el0 = doc.body.children[doc.body.children.length - 1], gu = el0.children[1];
       const press = p => gu.fire("click", { target: { dataset: { p } } });
