@@ -205,7 +205,7 @@ function special(k){const g=G,x=g.x;
 function fin(){const g=G,f=g.nx;g.nx=null;if(f)f()}
 function final(){const g=G;g.ph="end";g.bn=null;gui()}
 function finish(save){const c=S.career;if(save){const w=G.sc[0]>G.sc[1],l=G.sc[0]<G.sc[1];c.rec=c.rec||{w:0,l:0,t:0};w?c.rec.w++:l?c.rec.l++:c.rec.t++;
-  c.log.push({yr:c.year,wk:c.week,opp:G.opp.id,s:G.sc.slice()});if(window.RGS2&&c.season)RGS2.gameDone(c,G.sc[0],G.sc[1])}
+  c.log.push({yr:c.year,wk:c.week,opp:G.opp.id,s:G.sc.slice()});for(const p of G.my)if(!p.bench)p.gp=(p.gp||0)+1;if(window.RGS2&&c.season)RGS2.gameDone(c,G.sc[0],G.sc[1])}
   cancelAnimationFrame(G.raf);G.el0.remove();G=null;S.view=save&&c.season&&c.season.last?"weekres":"home";if(save)window.save();render()}
 // play-call menu: the active playbook, marked against the look the defense is showing
 function pmenu(){const g=G,L=LOOKS[g.look],tag=id=>PB[id].good.includes(g.look)?["#3ddc4f","▲ good vs this look"]:PB[id].bad.includes(g.look)?["#ff5a3c","▼ weak vs this look"]:["#fff",""];

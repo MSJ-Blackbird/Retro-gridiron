@@ -117,7 +117,7 @@ const ri=(a,b)=>a+Math.floor(rnd()*(b-a+1)),cl=(v,a,b)=>Math.max(a,Math.min(b,v)
 const hex=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)),lum=h=>{const[r,g,b]=hex(h);return(.299*r+.587*g+.114*b)/255};
 const mix=(a,b,t)=>{const A=hex(a),B=hex(b);return"#"+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,"0")).join("")};
 function makePlayer(pos,mean,bench,used){
-  const P=POS[pos];let num;do{num=ri(P.n[0],P.n[1])}while(used.has(num));used.add(num);
+  const P=POS[pos];let num,k=0;do{num=ri(P.n[0],P.n[1])}while(used.has(num)&&k++<80);used.add(num);
   const age=ri(21,35),rookie=age<=22&&rnd()<.5,attrs=P.a.map(()=>cl(Math.round(mean+gauss()*9),25,99)),ovr=Math.round(attrs.reduce((a,b)=>a+b,0)/4);
   return{id:"p"+Math.floor(rnd()*1e9),name:pick(FN)+" "+pick(LN),pos,num,age,attrs,ovr,shown:cl(Math.round(ovr+gauss()*(rookie?6:2)),20,99),pot:cl(ovr+(age<25?ri(0,15):ri(0,2)),ovr,99),
     sal:Math.max(.8,+(P.cap*Math.pow(ovr/99,3.2)).toFixed(1)),yrs:rookie?4:ri(1,5),rookie,bench,slot:null,rested:false,morale:ri(55,100),cond:ri(85,100),xp:0,gp:0,stats:{},vis:[ovr,cl(Math.round(mean+SPD[pos]+gauss()*9),25,99),cl(Math.round(mean+STR[pos]+gauss()*9),25,99),cl(Math.round(mean+gauss()*9),25,99)],face:[ri(0,5),ri(0,4),ri(0,3),rnd()<.35?1:0]};
@@ -168,11 +168,11 @@ function slotsFor(ps,sd,t){const out=[];for(const[pos,n]of LAYOUT){if(POS[pos].s
 // views
 const V={
 title(){const sl=S.slots.map((s,i)=>s?`<div class="row"><button class="btn sp" data-a="load" data-i="${i}">${plate(T(s.team))} Year ${s.year-2025}, Week ${s.week}</button><button class="btn" data-a="exp" data-i="${i}">Export</button><button class="btn" data-a="del" data-i="${i}">X</button></div>`:`<div class="row"><button class="btn sp" data-a="new" data-i="${i}">Slot ${i+1}: new career</button><button class="btn" data-a="imp" data-i="${i}">Import</button></div>`).join("");
-  return banner("RETRO GRIDIRON","v2.9")+`<div class="box"><h3>CAREERS</h3>${sl}</div><button class="btn" data-a="opts" data-from="title">Options</button><input id="file" type="file" accept=".json" hidden>`},
+  return banner("RETRO GRIDIRON","v3.0")+`<div class="box"><h3>CAREERS</h3>${sl}</div><button class="btn" data-a="opts" data-from="title">Options</button><input id="file" type="file" accept=".json" hidden>`},
 teams(){const col=(cf,dv)=>`<div class="sp"><div class="dim" style="font-size:10px;text-align:center">${dv}</div>${TEAMS.filter(t=>t.conf==cf&&t.div==dv).map(t=>`<button class="btn tm" data-a="pick" data-id="${t.id}">${plate(t)}<small>${t.name}</small></button>`).join("")}</div>`;
   const box=cf=>`<div class="box sp"><h3>${cf}</h3><div class="row" style="align-items:flex-start;flex-wrap:nowrap">${["East","North","South","West"].map(d=>col(cf,d)).join("")}</div></div>`;
   return banner("CHOOSE YOUR TEAM")+`<div class="row"><span>League players:</span><button class="btn on">Fictional</button><button class="btn dim" data-a="soon" data-m="Real players arrive in the data phase">Real</button><span class="sp"></span><button class="btn" data-a="go" data-v="title">Back</button></div><div class="row" style="align-items:stretch;flex-wrap:nowrap">${box("AFC")}${box("NFC")}</div>`},
-home(){const c=S.career,t=T(c.team),ps=c.league[t.id],s=c.season,Z=RGS2,R=Z.standings(c),g=Z.myGame(c),me=R[c.team];
+home(){if(S.career.off){S.view="off";return V.off()}const c=S.career,t=T(c.team),ps=c.league[t.id],s=c.season,Z=RGS2,R=Z.standings(c),g=Z.myGame(c),me=R[c.team];
   const opp=g&&T(g[0]==c.team?g[1]:g[0]),nx=s.ph=="reg"&&s.wk+1<s.g.length?s.g[s.wk+1].find(x=>x[0]==c.team||x[1]==c.team):null,o2=nx&&T(nx[0]==c.team?nx[1]:nx[0]);
   const sched=s.ph=="done"?`<div style="text-align:center">Season over. Champion: ${plate(T(s.champ))}<br>${(c.hist[c.hist.length-1]||{}).fin||""}</div>`
     :`<div class="row" style="justify-content:space-around;text-align:center">${opp?`<div>${plate(opp,1)}<br>${Z.weekName(c)} ${g[0]==c.team?"vs":"at"} ${opp.id}</div>`:`<div>${Z.weekName(c)}<br>${s.ph=="po"?"You are out of the playoffs":"No game"}</div>`}${o2?`<div>${plate(o2,1)}<br>Week ${s.wk+2} ${nx[0]==c.team?"vs":"at"} ${o2.id}</div>`:""}</div>`;
@@ -248,7 +248,6 @@ document.addEventListener("click",async e=>{
   else if(a=="play"||a=="playgo"){document.querySelector(".mod")?.remove();if(a=="play"&&!ps.some(p=>p.pos=="QB"&&!p.bench&&p.slot===0)){const m=document.createElement("div");m.className="mod";m.innerHTML=`<div><h2>No starting QB</h2><div>Your QB slot is empty, so a Filler QB (rating 35) would play this game. Start a QB from the bench on the Roster screen first.</div><div class="row" style="margin-top:10px"><button class="btn on" data-a="qbfix">Go to roster</button><button class="btn" data-a="playgo">Play anyway</button></div></div>`;document.body.appendChild(m);return}
     const c=S.career,g=RGS2.myGame(c);if(!g)return render();startGame(c,g[0]==c.team?g[1]:g[0],{po:c.season.ph=="po",home:g[0]==c.team})}
   else if(a=="simwk"){RGS2.simWeek(S.career);await save();S.view="weekres";render()}
-  else if(a=="nextyr"){RGS2.nextSeason(S.career);S.career.rec={w:0,l:0,t:0};await save();S.view="home";render()}
   else if(a=="conf"){S.conf=d.c;render()}
   else if(a=="qbfix"){document.querySelector(".mod")?.remove();S.view="roster";S.tab=0;S.pg=0;render()}
   else if(a=="flip"){const p=ps.find(x=>x.id==d.id);if(!p.bench&&ps.filter(x=>x.bench&&POS[x.pos].side==POS[p.pos].side).length>=12)return toast("Bench is full (12 spots)");if(p.bench){const P2=ps.filter(x=>x.pos==p.pos&&!x.bench).map(x=>x.slot);p.slot=[...Array(SLOTS[p.pos]).keys()].find(k=>!P2.includes(k));p.bench=false;p.rested=false}else{p.bench=true;p.rested=true;p.slot=null}changed()}
@@ -261,4 +260,4 @@ if("serviceWorker"in navigator){
   navigator.serviceWorker.addEventListener("controllerchange",()=>{if(had)re();had=true});
   // check for a new version each time the app comes back to the front
   addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>document.addEventListener("visibilitychange",()=>{if(document.visibilityState=="visible")r.update().catch(()=>{})})).catch(()=>{}))}
-</script><script src="sprites.js"></script><script src="season.js"></script><script src="frontoffice.js"></script><script src="game.js"></script></body></html>
+</script><script src="sprites.js"></script><script src="season.js"></script><script src="frontoffice.js"></script><script src="offseason.js"></script><script src="game.js"></script></body></html>
