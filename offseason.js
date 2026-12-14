@@ -36,7 +36,7 @@ function simPicks(c,stopAtMine){const o=c.off;while(o.pick<o.order.length){const
 // ---- the offseason steps
 function start(c){const s=c.season,notes=[],mine=c.league[c.team];c.retired=c.retired||[];if(window.RGAW)RGAW.seasonAwards(c);
   // contracts run down a year; progression and retirement for every player in the league
-  for(const t of TEAMS){const ps=c.league[t.id];for(const p of ps.slice()){p.yrs=Math.max(0,(p.yrs||1)-1);const d=develop(p,t.id==c.team);
+  for(const t of TEAMS){const ps=c.league[t.id];for(const p of ps.slice()){p.yrs=Math.max(0,(p.yrs||1)-1);p.inj=0;const d=develop(p,t.id==c.team);
       if(t.id==c.team&&Math.abs(d)>=3)notes.push(`${p.pos} ${p.name}: ${d>0?"improved":"declined"} (${d>0?"+":""}${d})`);
       if(retires(p)){ps.splice(ps.indexOf(p),1);if(t.id==c.team){notes.push(`${p.pos} ${p.name} retired at ${p.age}`);c.retired.push({id:p.id,name:p.name,pos:p.pos,num:p.num,age:p.age,peak:p.peak||p.ovr,stats:p.stats||{},yr:s.yr,seasons:p.seasons||1,aw:p.aw||[],pbw:p.pbw||0})}}}}
   for(const p of c.fa||[])p.age++;c.fa=(c.fa||[]).filter(p=>!retires(p));

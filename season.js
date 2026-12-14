@@ -34,7 +34,7 @@ function makeSchedule(yr,place){
   return order.map(w=>w.map(([h,a])=>[h,a,null,null]))}
 function newSeason(c,yr,place){return{yr,ph:"reg",wk:0,g:makeSchedule(yr,place),po:null,champ:null}}
 // ---- simulated games
-const teamStr=(ps,sd)=>{const a=ps.filter(p=>!p.bench&&POS[p.pos].side==sd);return a.length?a.reduce((s,p)=>s+p.ovr,0)/a.length:40};
+const teamStr=(ps,sd)=>{const a=ps.filter(p=>!p.bench&&POS[p.pos].side==sd);return a.length?a.reduce((s,p)=>s+p.ovr-(p.inj>0?12:0),0)/a.length:40};
 function simScore(c,h,a){const H=c.league[h],A=c.league[a],pois=l=>{let k=0,p=Math.exp(-l),s=p,u=Math.random();while(u>s&&k<12){k++;p*=l/k;s+=p}return k};
   const exp=(o,d,home)=>Math.max(6,21.5+(o-d)*.55+(home?1.2:-1.2));
   const pts=(o,d,home)=>{const e=exp(o,d,home),td=pois(e*.62/7),fg=pois(e*.38/3);return td*7+fg*3-(td&&Math.random()<.06?1:0)};
@@ -72,15 +72,19 @@ function weekName(c){const s=c.season;return s.ph=="reg"?"Week "+(s.wk+1):s.ph==
 function simOthers(c){for(const g of curGames(c))if(g[2]==null){let[hs,as]=simScore(c,g[0],g[1]);if(c.season.ph=="po"&&hs==as)Math.random()<.5?hs+=3:as+=3;g[2]=hs;g[3]=as}}
 // record a finished week, keep a copy of its games for the results screen, then move on
 function advance(c){const s=c.season;s.last={name:weekName(c),g:curGames(c).map(x=>x.slice())};
+  // a week passes: injuries heal; other teams pick up the odd injury too (GUESS: about one every three weeks)
+  for(const t of TEAMS){const ps=c.league[t.id];for(const p of ps)if(p.inj>0)p.inj--;if(t.id!=c.team&&Math.random()<.33){const st=ps.filter(p=>!p.bench&&POS[p.pos].side!="K");const p=st[Math.floor(Math.random()*st.length)];if(p)p.inj=1+Math.floor(Math.random()*3)}}
   if(s.ph=="reg"){s.wk++;if(s.wk>=s.g.length)startPlayoffs(c)}
   else if(s.ph=="po"){if(s.po.rd==3){const[h,a,hs,as]=s.po.g[3][0];s.champ=hs>as?h:a;s.ph="done";seasonEnd(c)}else{s.po.rd++;poRound(c)}}
   c.week=s.ph=="reg"?s.wk+1:s.ph=="po"?18+s.po.rd:22}
 function seasonEnd(c){const s=c.season,R=standings(c),r=R[c.team],po=s.po,last=po.g.flat().filter(g=>g[0]==c.team||g[1]==c.team).pop();let fin="Missed the playoffs";
   if(last){const rd=po.g.findIndex(x=>x.includes(last)),won=(last[0]==c.team)==(last[2]>last[3]);fin=won?"Won the Super Bowl":"Lost in the "+RND[rd]}
+  // job security at the end of the season (GUESS: numbers)
+  const wins=po.g.flat().filter(g=>(g[0]==c.team&&g[2]>g[3])||(g[1]==c.team&&g[3]>g[2])).length;c.job=Math.max(0,Math.min(100,(c.job??60)+(last?5+wins*6:-12)+(r.w<6?-10:0)+(s.champ==c.team?20:0)));
   const sb=po.g[3][0];c.hist=c.hist||[];c.hist.push({yr:s.yr,w:r.w,l:r.l,t:r.t,fin,champ:s.champ,ru:sb[2]>sb[3]?sb[1]:sb[0]})}
 // your game is over: store the score, play the rest of the week, show the results
 function gameDone(c,my,op){const g=myGame(c);if(!g)return;const home=g[0]==c.team;g[2]=home?my:op;g[3]=home?op:my;simOthers(c);
-  c.fans=Math.max(0,Math.min(100,c.fans+(my>op?4:my<op?-4:0)));c.morale=Math.max(0,Math.min(100,c.morale+(my>op?3:my<op?-3:0)));advance(c)}
+  c.fans=Math.max(0,Math.min(100,c.fans+(my>op?4:my<op?-4:0)));c.job=Math.max(0,Math.min(100,(c.job??60)+(my>op?3:my<op?-3:0)));c.morale=Math.max(0,Math.min(100,c.morale+(my>op?3:my<op?-3:0)));advance(c)}
 function simWeek(c){simOthers(c);advance(c)}
 // next year's places in each division come from the final standings
 function nextSeason(c){const R=standings(c),place={};for(const cf of CONFS)for(const dv of DIVS)divOrder(c,R,cf,dv).forEach((id,i)=>place[id]=i);
