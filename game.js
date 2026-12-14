@@ -42,7 +42,7 @@ const pl=(ps,pos,i)=>ps.find(p=>p.pos==pos&&!p.bench&&p.slot===i)||(G.fc[pos+i]=
 const sa=(ps,sd)=>avg(ps.filter(p=>!p.bench&&POS[p.pos].side==sd).map(p=>p.vis[0]));
 const ent=(p,tm,role,x,y)=>({p,tm,role,x,y,vx:0,vy:0,spd:(5.5+p.vis[1]*.035)*SK*(tm?G.df.ds:1),rt:null,ri:0,cd:0,sl:0});
 const nm=p=>p.name.split(" ")[1]||p.name;
-const st=(p,k,v)=>{p.stats=p.stats||{};p.stats[k]=(p.stats[k]||0)+v;const m=G.gs.get(p)||{};m[k]=(m[k]||0)+v;G.gs.set(p,m)};
+const st=(p,k,v)=>{p.stats=p.stats||{};p.stats[k]=(p.stats[k]||0)+v;p.ss=p.ss||{};p.ss[k]=(p.ss[k]||0)+v;const m=G.gs.get(p)||{};m[k]=(m[k]||0)+v;G.gs.set(p,m)};
 const mv=(e,tx,ty,sp,dt)=>{const dx=tx-e.x,dy=ty-e.y,d=Math.hypot(dx,dy);if(d<.05)return true;const s=Math.min(d,sp*dt);e.x+=dx/d*s;e.y+=dy/d*s;e.vx=dx/d*sp;e.vy=dy/d*sp;return d<=s+.001};
 const scr=(x,y)=>[(x-G.cam.x)*PX*G.z+G.W/2,(y-G.cam.y)*PY*G.z+G.H/2+10],lerp=(g,r)=>({x:g.bs.x+(g.tgt.x-g.bs.x)*r,y:g.bs.y+(g.tgt.y-g.bs.y)*r});
 // v2.5: field is drawn mirrored on even quarters; text is flipped back so it stays readable
@@ -114,7 +114,7 @@ function land(){const g=G,t=g.tgt,r=g.rec,q=g.qb.p;if(!r||D(r,t)>g.df.cr)return 
   const d=g.dfs.reduce((a,b)=>D(a,t)<D(b,t)?a:b),dd=D(d,t),len=Math.hypot(t.x-g.qb.x,t.y-g.qb.y);
   let pc=.5+r.p.vis[0]/260+(q.attrs[0]-60)/400-(dd<2.2?.3*d.p.vis[0]/100:0);if(len>25)pc*=cl(.55+q.attrs[1]/200,.5,1);pc=cl(pc+g.df.pc+.08*(g.mu||0),.12,.95);
   if(dd<2.2&&Math.random()<(.05+.15*d.p.vis[0]/100)*g.df.ki*(1-.3*(g.mu||0)))return end("inc",g.x);if(Math.random()<pc){an(r,"catch",.28);g.cr=r;g.catcher=r;g.ph="run";g.t=0;g.hold=0;st(q,"cmp",1);st(r.p,"rec",1);return}
-  if(dd<2.2&&Math.random()<(.06+.14*d.p.vis[0]/100)*g.df.ki*(1-.3*(g.mu||0))){an(d,"catch",.4);d.x=t.x;d.y=t.y;st(q,"int",1);return end("int",t.x)}
+  if(dd<2.2&&Math.random()<(.06+.14*d.p.vis[0]/100)*g.df.ki*(1-.3*(g.mu||0))){an(d,"catch",.4);d.x=t.x;d.y=t.y;st(q,"int",1);st(d.p,"dint",1);return end("int",t.x)}
   end("inc",g.x)}
 // a back kept in to block picks up the nearest free rusher
 function pblock(r,q,dt){const g=G;let t=r.bt;if(t&&!(t.hb>0)){r.bt=t=null}
@@ -129,7 +129,7 @@ function air(dt){const g=G,q=g.qb;
   if(g.ph=="fly"&&g.t>.2)for(const d of g.dfs.slice().sort((a,b)=>D(a,g.tgt)-D(b,g.tgt)).slice(0,2))mv(d,g.tgt.x,g.tgt.y,d.spd*.6,dt);
   const pk=g.t>g.pk;for(const d of g.dl){if(d.hb>0){d.hb-=dt;continue}mv(d,q.x,q.y,d.spd*(pk?(g.drw?.7:.95):.15),dt)}if(g.spy)mv(g.spy,q.x+3,q.y,g.spy.spd*(pk?.8:.2),dt);
   for(const b of g.bl){if(b.hb>0){b.hb-=dt;continue}if(g.t>.2)mv(b,q.x,q.y,b.spd*.6,dt)}
-  const rush=[...g.dl,...g.bl];if(g.ph=="pocket"&&!g.drw&&(rush.some(d=>!(d.hb>0)&&D(d,q)<1.2)||g.t>g.pk+2)){const s=rush.reduce((a,b)=>D(a,q)<D(b,q)?a:b);s.fc=s.x>q.x?-1:1;s.x=q.x-s.fc*1.2;s.y=q.y+(s.y>q.y?.45:-.45);an(s,"dive");an(q,"sack",.4);shake(.25);return end("sack",q.x)}
+  const rush=[...g.dl,...g.bl];if(g.ph=="pocket"&&!g.drw&&(rush.some(d=>!(d.hb>0)&&D(d,q)<1.2)||g.t>g.pk+2)){const s=rush.reduce((a,b)=>D(a,q)<D(b,q)?a:b);s.fc=s.x>q.x?-1:1;s.x=q.x-s.fc*1.2;s.y=q.y+(s.y>q.y?.45:-.45);an(s,"dive");an(q,"sack",.4);st(s.p,"sk",1);shake(.25);return end("sack",q.x)}
   if(g.ph=="fly"&&g.t>=g.T)land()}
 function carry(dt){const g=G,c=g.cr,i=g.inp,held=d=>(g.runp&&g.t<g.hold&&d.role=="DL")||d.hb>0;
   const scrm=g.cr===g.qb&&!g.runp&&c.x<g.x;if(scrm){for(const r of g.el)follow(r,dt);for(const[d,r,cc]of g.cov)if(!(d.gr>0))mv(d,r.x+cc,r.y,d.spd*(.8+d.p.vis[0]/500),dt)}
@@ -144,7 +144,7 @@ function carry(dt){const g=G,c=g.cr,i=g.inp,held=d=>(g.runp&&g.t<g.hold&&d.role=
   for(const d of g.dfs){d.cd-=dt;if(d.gr>0){d.gr-=dt;if(d.gr<=0&&d.an=="trip")d.an=null;continue}if(scrm&&g.cov.some(a=>a[0]===d))continue;const h=held(d);if(d.hb>0)d.hb-=dt;
     if(h&&(g.kr||d.ty==null||d.hb>0))mv(d,c.x,c.y,d.spd*.25,dt);else if(h)mv(d,d.x+.01,d.ty,d.spd*.6,dt);else if(g.runp&&!g.kr&&g.t<.55+.25*g.mu&&d.role!="DL"&&!g.bl.includes(d))continue;else mv(d,c.x+c.vx*.3,c.y+c.vy*.3,d.spd*.95,dt);
     if(d.cd<=0&&D(d,c)<(d.hb>0?.95:1.35)){d.cd=1.5;const win=c.jk>0,p=cl(.68+(d.p.vis[0]-c.p.vis[0])/300+g.df.tk,.4,.92)*(d.hb>0?.18:h?.45:1)*(win?.7:1)*(g.kr?1:1-.1*(g.mu||0));
-      if(Math.random()<p){d.gr=1.4;d.fc=d.x>c.x?-1:1;d.x=c.x-d.fc*1.3;d.y=c.y+(d.y>c.y?.45:-.45);an(d,"dive");an(c,"fall");shake(.12);if(Math.random()<.12&&!win){c.x+=rr(1.5,3.5)}return end("tackle",c.x)}
+      if(Math.random()<p){st(d.p,"tk",1);d.gr=1.4;d.fc=d.x>c.x?-1:1;d.x=c.x-d.fc*1.3;d.y=c.y+(d.y>c.y?.45:-.45);an(d,"dive");an(c,"fall");shake(.12);if(Math.random()<.12&&!win){c.x+=rr(1.5,3.5)}return end("tackle",c.x)}
       d.gr=1.3;c.bs=.8;an(d,"trip",.4);d.fc=d.x>c.x?-1:1;if(win)pop(c.x,c.y,"JUKE!","#a6ff6a");else{an(c,"stiff",.4);pop(c.x,c.y,"BROKEN TACKLE!","#f5c518")}}}
   }
 function sep(){const g=G,a=[...g.off,...g.dfs].filter(e=>!(e.gr>0)&&e!==g.cr);for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++){const p=a[i],q=a[j],d=D(p,q);if(d<.9&&d>.001){const m=(.9-d)/2/d,ox=(p.x-q.x)*m,oy=(p.y-q.y)*m;p.x+=ox;p.y+=oy;q.x-=ox;q.y-=oy}}}
@@ -205,7 +205,7 @@ function special(k){const g=G,x=g.x;
 function fin(){const g=G,f=g.nx;g.nx=null;if(f)f()}
 function final(){const g=G;g.ph="end";g.bn=null;gui()}
 function finish(save){const c=S.career;if(save){const w=G.sc[0]>G.sc[1],l=G.sc[0]<G.sc[1];c.rec=c.rec||{w:0,l:0,t:0};w?c.rec.w++:l?c.rec.l++:c.rec.t++;
-  c.log.push({yr:c.year,wk:c.week,opp:G.opp.id,s:G.sc.slice()});for(const p of G.my)if(!p.bench)p.gp=(p.gp||0)+1;if(window.RGS2&&c.season)RGS2.gameDone(c,G.sc[0],G.sc[1])}
+  c.log.push({yr:c.year,wk:c.week,opp:G.opp.id,s:G.sc.slice()});for(const p of G.my)if(!p.bench)p.gp=(p.gp||0)+1;if(window.RGAW)RGAW.gameDone(c,G.gs);if(window.RGS2&&c.season)RGS2.gameDone(c,G.sc[0],G.sc[1])}
   cancelAnimationFrame(G.raf);G.el0.remove();G=null;S.view=save&&c.season&&c.season.last?"weekres":"home";if(save)window.save();render()}
 // play-call menu: the active playbook, marked against the look the defense is showing
 function pmenu(){const g=G,L=LOOKS[g.look],tag=id=>PB[id].good.includes(g.look)?["#3ddc4f","▲ good vs this look"]:PB[id].bad.includes(g.look)?["#ff5a3c","▼ weak vs this look"]:["#fff",""];

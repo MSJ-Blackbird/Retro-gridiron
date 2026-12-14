@@ -34,11 +34,11 @@ function draftPick(c,p){const o=c.off,sl=o.order[o.pick],ps=c.league[sl.own];o.p
   o.log.push({n:o.pick+1,rd:sl.rd,tm:sl.own,name:p.name,pos:p.pos,shown:p.shown});o.pick++}
 function simPicks(c,stopAtMine){const o=c.off;while(o.pick<o.order.length){const sl=o.order[o.pick];if(stopAtMine&&sl.own==c.team)return;draftPick(c,aiChoose(c,sl.own,o.pool))}}
 // ---- the offseason steps
-function start(c){const s=c.season,notes=[],mine=c.league[c.team];c.retired=c.retired||[];
+function start(c){const s=c.season,notes=[],mine=c.league[c.team];c.retired=c.retired||[];if(window.RGAW)RGAW.seasonAwards(c);
   // contracts run down a year; progression and retirement for every player in the league
   for(const t of TEAMS){const ps=c.league[t.id];for(const p of ps.slice()){p.yrs=Math.max(0,(p.yrs||1)-1);const d=develop(p,t.id==c.team);
       if(t.id==c.team&&Math.abs(d)>=3)notes.push(`${p.pos} ${p.name}: ${d>0?"improved":"declined"} (${d>0?"+":""}${d})`);
-      if(retires(p)){ps.splice(ps.indexOf(p),1);if(t.id==c.team){notes.push(`${p.pos} ${p.name} retired at ${p.age}`);c.retired.push({id:p.id,name:p.name,pos:p.pos,num:p.num,age:p.age,peak:p.peak||p.ovr,stats:p.stats||{},yr:s.yr,seasons:p.seasons||1,aw:p.aw||[]})}}}}
+      if(retires(p)){ps.splice(ps.indexOf(p),1);if(t.id==c.team){notes.push(`${p.pos} ${p.name} retired at ${p.age}`);c.retired.push({id:p.id,name:p.name,pos:p.pos,num:p.num,age:p.age,peak:p.peak||p.ovr,stats:p.stats||{},yr:s.yr,seasons:p.seasons||1,aw:p.aw||[],pbw:p.pbw||0})}}}}
   for(const p of c.fa||[])p.age++;c.fa=(c.fa||[]).filter(p=>!retires(p));
   c.off={step:0,yr:s.yr+1,notes,order:null,pick:0,pool:null,log:[]}}
 // your expiring players: listed on the re-sign step. AI teams decide now
