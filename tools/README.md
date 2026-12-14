@@ -20,3 +20,8 @@ same seed), not as how a human will do.
 
 Changing anything saved: bump `SAVE_V` in index.html, add `MIGRATE[newVersion]`, keep the old
 `tools/fixtures/save-vN.json` and add a new fixture for the new version, then run test-saves.
+
+v2.7+ notes: the harness also loads every `<script src>` the page lists (sprites.js, season.js, frontoffice.js,
+offseason.js, awards.js, sound.js). The sim bot picks a random play from the playbook each down; `--plays` prints
+yards per play and per matchup (1 = play is good against the defensive look, -1 = weak). When a season ends the bot
+runs the offseason with Auto-finish and keeps going, so long runs cover several seasons.
