@@ -66,7 +66,9 @@ function load(opts = {}) {
   const document = {
     documentElement: el("html"), body: el("body"),
     querySelector: s => s === "#app" ? app : s === "#toast" ? toast : s === "#file" ? file : (nodes[s] || null),
-    querySelectorAll: () => [], createElement: el, addEventListener(k, f) { (this.l = this.l || {})[k] = f; },
+    querySelectorAll: () => [], createElement: el,
+    // several scripts add document listeners (v2.9+); l[k] calls them all in order and waits for async ones
+    addEventListener(k, f) { const L = (this.ls = this.ls || {}); (L[k] = L[k] || []).push(f); (this.l = this.l || {})[k] = async ev => { for (const g of L[k]) await g(ev); }; },
   };
   const ctx = {
     console, document, setTimeout, clearTimeout, setImmediate, URL, Blob, JSON,
@@ -84,6 +86,9 @@ function load(opts = {}) {
     upgradeSave:typeof upgradeSave=="function"?upgradeSave:null,
     SAVE_V:typeof SAVE_V!="undefined"?SAVE_V:null,MIGRATE:typeof MIGRATE!="undefined"?MIGRATE:null,okSave:typeof okSave!="undefined"?okSave:null};`;
   vm.runInContext(m[1] + expose, ctx, { filename: "index.html#script" });
+  // v2.7+: other scripts the page loads before game.js (sprites.js)
+  for (const src of (html.match(/<script src="([^"]+)"/g) || []).map(x => x.slice(13, -1)).filter(x => x !== "game.js"))
+    vm.runInContext(fs.readFileSync(path.join(dir, src), "utf8"), ctx, { filename: src });
   vm.runInContext(game, ctx, { filename: "game.js" });
   ctx.__rg.setSeed(opts.seed || 1);
   // Patch toast capture after load (toast() writes textContent on #toast).
