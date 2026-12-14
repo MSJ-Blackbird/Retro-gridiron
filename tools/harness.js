@@ -84,6 +84,9 @@ function load(opts = {}) {
     upgradeSave:typeof upgradeSave=="function"?upgradeSave:null,
     SAVE_V:typeof SAVE_V!="undefined"?SAVE_V:null,MIGRATE:typeof MIGRATE!="undefined"?MIGRATE:null,okSave:typeof okSave!="undefined"?okSave:null};`;
   vm.runInContext(m[1] + expose, ctx, { filename: "index.html#script" });
+  // v2.7+: other scripts the page loads before game.js (sprites.js)
+  for (const src of (html.match(/<script src="([^"]+)"/g) || []).map(x => x.slice(13, -1)).filter(x => x !== "game.js"))
+    vm.runInContext(fs.readFileSync(path.join(dir, src), "utf8"), ctx, { filename: src });
   vm.runInContext(game, ctx, { filename: "game.js" });
   ctx.__rg.setSeed(opts.seed || 1);
   // Patch toast capture after load (toast() writes textContent on #toast).
