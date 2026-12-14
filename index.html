@@ -31,6 +31,7 @@ body::before{content:"";position:fixed;inset:0;opacity:.06;pointer-events:none;b
 .page{flex:0 0 100%;scroll-snap-align:start;align-content:start}
 .card{border:2px solid #fff;border-radius:6px;overflow:hidden;background:#3b4560;cursor:pointer;display:flex;flex-direction:column}
 .card.x{border-style:dashed;opacity:.5;cursor:default}
+.card.x.warn{border:2px solid #ff4d4d;opacity:1}.card.x.warn .nm{color:#ff8080}
 .pic{position:relative;aspect-ratio:5/3;background-image:repeating-linear-gradient(135deg,#fff2 0 6px,#0000 6px 12px)}
 .pic>b{position:absolute;left:5px;top:3px;font-size:11px;z-index:1;text-shadow:0 1px 0 #0008}
 .pic .face{position:absolute;right:4px;top:3px;z-index:1}
@@ -123,12 +124,22 @@ function makeRoster(){const str=ri(56,74),used=new Set(),pl=[];
   for(const pos of [...BENCH_O,...BENCH_D])pl.push(makePlayer(pos,str-14,true,used));return pl}
 function newCareer(team){const league={};TEAMS.forEach(t=>league[t.id]=makeRoster());
   const picks=[];for(const t of TEAMS)for(let y=2027;y<=2029;y++)for(let rd=1;rd<=7;rd++)picks.push({y,rd,own:t.id,orig:t.id});
-  return{v:4,created:Date.now(),team,year:2026,week:1,fans:60,morale:80,league,picks,log:[]}}
+  return{v:SAVE_V,created:Date.now(),team,year:2026,week:1,fans:60,morale:80,league,picks,log:[]}}
+// save format. Anything stored in a career changes shape -> bump SAVE_V and add MIGRATE[SAVE_V](c), which edits a
+// save of the previous version in place (fill new fields, rename, convert). Saves older than v4 have no path and are
+// regenerated. upgradeSave never touches a save from a newer build. tools/test-saves.js checks all of this.
+const SAVE_V=4,MIGRATE={
+  // 5:c=>{for(const id in c.league)for(const p of c.league[id])p.inj=0},
+};
+const okSave=c=>!!(c&&typeof c=="object"&&c.league&&c.team&&T(c.team)&&c.league[c.team]);
+function upgradeSave(c,to=SAVE_V){if(!okSave(c))return{c:null,why:"bad"};
+  const v=+c.v||0;if(v>to)return{c,why:"newer"};if(v<4)return{c:newCareer(c.team),why:"regen"};if(v==to)return{c,why:"ok"};
+  c=JSON.parse(JSON.stringify(c));for(let n=v+1;n<=to;n++){if(!MIGRATE[n])throw Error("no migration to v"+n);MIGRATE[n](c);c.v=n}return{c,why:"migrated"}}
 // storage (IndexedDB) + export/import
 const DB=()=>new Promise((ok,no)=>{const r=indexedDB.open("retro-gridiron",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 const kv=async(m,f)=>{const d=await DB();return new Promise((ok,no)=>{const t=d.transaction("kv",m);const q=f(t.objectStore("kv"));t.oncomplete=()=>ok(q&&q.result);t.onerror=()=>no(t.error)})};
 const dbGet=k=>kv("readonly",s=>s.get(k)),dbPut=(k,v)=>kv("readwrite",s=>s.put(v,k)),dbDel=k=>kv("readwrite",s=>s.delete(k));
-const S={view:"title",optFrom:"title",set:{theme:"slate",sack:true,reveal:false,qmins:2,joy:true},slot:null,career:null,tab:0,pg:0,slots:[null,null,null]};
+const S={view:"title",optFrom:"title",set:{theme:"slate",sack:true,reveal:false,qmins:2,joy:true,diff:"normal"},slot:null,career:null,tab:0,pg:0,slots:[null,null,null]};
 const $=s=>document.querySelector(s),toast=m=>{const t=$("#toast");t.textContent=m;t.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display="none",2400)};
 async function save(){try{if(S.slot!=null&&S.career)await dbPut("slot"+S.slot,S.career);await dbPut("settings",S.set)}catch(e){toast("Could not save: storage unavailable")}}
 async function loadAll(){try{S.set={...S.set,...(await dbGet("settings")||{})};for(let i=0;i<3;i++){const c=await dbGet("slot"+i);S.slots[i]=c?{team:c.team,year:c.year,week:c.week}:null}}catch(e){}}
@@ -147,13 +158,13 @@ const face=(f,t)=>{const[s,h,st,bd]=f,sk=SKIN[s],hc=HAIR[h],R=(x,y,w,hh,c)=>`<re
   return`<svg viewBox="0 0 16 16" shape-rendering="crispEdges">${R(2,12,12,4,t.c1)}${R(2,12,12,1,t.c2)}${R(6,10,4,2,sk)}${R(4,3,8,7,sk)}${st==1?"":st==2?R(3,1,10,3,hc)+R(3,3,1,3,hc)+R(12,3,1,3,hc):R(4,2,8,2,hc)+(st==3?R(4,4,1,2,hc)+R(11,4,1,2,hc):"")}${bd?R(4,8,8,2,hc)+R(7,8,2,1,sk):R(7,8,2,1,"#8a3b3b")}${R(6,6,1,1,"#111")}${R(9,6,1,1,"#111")}</svg>`};
 const lab=p=>p.pos+(!p.bench&&SLOTS[p.pos]>1?p.slot+1:""),mcls=m=>m>80?"hi":m>60?"mid":"lo";
 const card=(p,t)=>`<div class="card ${p.bench?"bn":""}" data-a="player" data-id="${p.id}"><div class="pic" style="background-color:${HEAD[POS[p.pos].side]}"><b>${lab(p)}</b><u>#${p.num}</u>${p.rested?'<s class="tag">REST</s>':""}<i class="face ${mcls(p.morale)}"></i><div class="fc">${face(p.face,t)}</div></div><div class="n"><div class="nm">${p.name.split(" ")[1]}</div><div class="stars">${stars(bars(p))}</div></div><div class="bar g"><i style="width:${p.cond}%"></i></div></div>`;
-const filler=(pos,i)=>`<div class="card x"><div class="pic" style="background-color:#666"><b>${pos}${SLOTS[pos]>1?i+1:""}</b></div><div class="n"><div class="nm">Filler</div><div class="stars">${stars(2)}</div></div></div>`;
+const filler=(pos,i)=>`<div class="card x${pos=="QB"?" warn":""}"><div class="pic" style="background-color:${pos=="QB"?"#7a2020":"#666"}"><b>${pos}${SLOTS[pos]>1?i+1:""}</b></div><div class="n"><div class="nm">${pos=="QB"?"NO QB!":"Filler"}</div><div class="stars">${stars(2)}</div></div></div>`;
 const emptyC=()=>`<div class="card x"><div class="pic" style="background-color:#0000"></div><div class="n"><div class="nm">Empty</div><div class="stars">&nbsp;</div></div></div>`;
 function slotsFor(ps,sd,t){const out=[];for(const[pos,n]of LAYOUT){if(POS[pos].side!=sd)continue;for(let i=0;i<n;i++){const p=ps.find(x=>x.pos==pos&&!x.bench&&x.slot===i);out.push(p?card(p,t):filler(pos,i))}}return out}
 // views
 const V={
 title(){const sl=S.slots.map((s,i)=>s?`<div class="row"><button class="btn sp" data-a="load" data-i="${i}">${plate(T(s.team))} Year ${s.year-2025}, Week ${s.week}</button><button class="btn" data-a="exp" data-i="${i}">Export</button><button class="btn" data-a="del" data-i="${i}">X</button></div>`:`<div class="row"><button class="btn sp" data-a="new" data-i="${i}">Slot ${i+1}: new career</button><button class="btn" data-a="imp" data-i="${i}">Import</button></div>`).join("");
-  return banner("RETRO GRIDIRON","v2.4")+`<div class="box"><h3>CAREERS</h3>${sl}</div><button class="btn" data-a="opts" data-from="title">Options</button><input id="file" type="file" accept=".json" hidden>`},
+  return banner("RETRO GRIDIRON","v2.6")+`<div class="box"><h3>CAREERS</h3>${sl}</div><button class="btn" data-a="opts" data-from="title">Options</button><input id="file" type="file" accept=".json" hidden>`},
 teams(){const col=(cf,dv)=>`<div class="sp"><div class="dim" style="font-size:10px;text-align:center">${dv}</div>${TEAMS.filter(t=>t.conf==cf&&t.div==dv).map(t=>`<button class="btn tm" data-a="pick" data-id="${t.id}">${plate(t)}<small>${t.name}</small></button>`).join("")}</div>`;
   const box=cf=>`<div class="box sp"><h3>${cf}</h3><div class="row" style="align-items:flex-start;flex-wrap:nowrap">${["East","North","South","West"].map(d=>col(cf,d)).join("")}</div></div>`;
   return banner("CHOOSE YOUR TEAM")+`<div class="row"><span>League players:</span><button class="btn on">Fictional</button><button class="btn dim" data-a="soon" data-m="Real players arrive in the data phase">Real</button><span class="sp"></span><button class="btn" data-a="go" data-v="title">Back</button></div><div class="row" style="align-items:stretch;flex-wrap:nowrap">${box("AFC")}${box("NFC")}</div>`},
@@ -169,7 +180,7 @@ roster(){const c=S.career,t=T(c.team),ps=c.league[t.id],sd=S.tab==0?"O":"D";let 
   const dots=S.tab==2?"":`<span class="pgl"><span id="pgl">${S.pg?"Bench (gold REST = rested starter)":"Starters"}</span> <i class="dot ${S.pg?"":"on"}"></i><i class="dot ${S.pg?"on":""}"></i></span>`;
   return`<div class="row" style="margin-bottom:6px"><button class="btn" data-a="go" data-v="home">Home</button>${["Offense","Defense","Kicking"].map((n,i)=>`<button class="btn tb ${S.tab==i?"on":""}" data-a="tab" data-t="${i}">${n}</button>`).join("")}<span class="sp"></span>${dots}<span style="margin-left:10px">Cap ${capUsed(ps).toFixed(0)}M/280M</span></div><div class="pages" id="pg">${pages.join("")}</div>`},
 opts(){const o=S.set,b=(k,v,l)=>`<button class="btn ${o[k]==v?"on":""}" data-a="set" data-k="${k}" data-v="${v}">${l}</button>`;
-  return banner("OPTIONS")+(S.optFrom=="home"?`<div class="box"><h3>LOOK</h3><div class="row"><span>Menu colours</span>${b("theme","slate","Slate")}${b("theme","team","Team colours")}</div></div>`:"")+`<div class="box"><h3>GAME</h3><div class="row"><span>Get sacked</span>${b("sack",true,"On")}${b("sack",false,"Off")}</div><div class="row"><span>Run control</span>${b("joy",true,"Joystick")}${b("joy",false,"Swipes")}</div><div class="row"><span>Quarters</span>${[1,2,3,4,5].map(m=>b("qmins",m,m+"m")).join("")}</div><div class="row"><span>True ratings</span>${b("reveal",false,"Hidden")}${b("reveal",true,"Revealed")}</div></div><button class="btn" data-a="go" data-v="${S.optFrom}">Back</button>`}
+  return banner("OPTIONS")+(S.optFrom=="home"?`<div class="box"><h3>LOOK</h3><div class="row"><span>Menu colours</span>${b("theme","slate","Slate")}${b("theme","team","Team colours")}</div></div>`:"")+`<div class="box"><h3>GAME</h3><div class="row"><span>Get sacked</span>${b("sack",true,"On")}${b("sack",false,"Off")}</div><div class="row"><span>Run control</span>${b("joy",true,"Joystick")}${b("joy",false,"Swipes")}</div><div class="row"><span>Difficulty</span>${b("diff","easy","Easy")}${b("diff","normal","Normal")}${b("diff","hard","Hard")}</div><div class="row"><span>Quarters</span>${[1,2,3,4,5].map(m=>b("qmins",m,m+"m")).join("")}</div><div class="row"><span>True ratings</span>${b("reveal",false,"Hidden")}${b("reveal",true,"Revealed")}</div></div><button class="btn" data-a="go" data-v="${S.optFrom}">Back</button>`}
 };
 function render(){theme();$("#app").innerHTML=V[S.view]();const pg=$("#pg");
   if(pg){pg.scrollLeft=S.pg*pg.clientWidth;pg.onscroll=()=>{const i=Math.round(pg.scrollLeft/pg.clientWidth);if(i!=S.pg){S.pg=i;document.querySelectorAll(".dot").forEach((d,j)=>d.classList.toggle("on",j==i));const l=$("#pgl");if(l)l.textContent=i?"Bench (gold REST = rested starter)":"Starters"}}}}
@@ -186,15 +197,20 @@ document.addEventListener("click",async e=>{
   else if(a=="soon")toast(d.m);
   else if(a=="new"){S.slot=+d.i;S.view="teams";render()}
   else if(a=="pick"){S.career=newCareer(d.id);S.view="home";await save();S.slots[S.slot]={team:d.id,year:2026,week:1};render()}
-  else if(a=="load"){S.slot=+d.i;let c=await dbGet("slot"+d.i);if(c.v<4){c=newCareer(c.team);toast("Old save upgraded to the new roster layout")}S.career=c;S.view="home";await save();render()}
+  else if(a=="load"){const c0=await dbGet("slot"+d.i);let u;try{u=upgradeSave(c0)}catch(x){return toast("Could not upgrade this save. It was left as it is.")}
+    if(!u.c)return toast("This save is damaged and cannot be opened");if(u.why=="regen"||u.why=="migrated")await dbPut("backup"+d.i,c0);
+    if(u.why!="ok")toast({regen:"Old save upgraded to the new roster layout",migrated:"Save upgraded to the latest version",newer:"This save is from a newer version. Update the app."}[u.why]);
+    S.slot=+d.i;S.career=u.c;S.view="home";await save();render()}
   else if(a=="del"){if(confirm("Delete this career? Export it first if you want a backup.")){await dbDel("slot"+d.i);S.slots[+d.i]=null;render()}}
   else if(a=="exp"){const c=await dbGet("slot"+d.i),u=URL.createObjectURL(new Blob([JSON.stringify(c)],{type:"application/json"})),l=document.createElement("a");l.href=u;l.download="retro-gridiron-slot"+(+d.i+1)+".json";l.click();setTimeout(()=>URL.revokeObjectURL(u),3e3)}
-  else if(a=="imp"){const f=$("#file");f.onchange=async()=>{try{const c=JSON.parse(await f.files[0].text());if(!c.league)throw 0;await dbPut("slot"+d.i,c);S.slots[+d.i]={team:c.team,year:c.year,week:c.week};render();toast("Imported")}catch(x){toast("That file is not a valid save")}};f.click()}
+  else if(a=="imp"){const f=$("#file");f.onchange=async()=>{try{const c=JSON.parse(await f.files[0].text());if(!okSave(c))throw 0;await dbPut("slot"+d.i,c);S.slots[+d.i]={team:c.team,year:c.year,week:c.week};render();toast("Imported")}catch(x){toast("That file is not a valid save")}};f.click()}
   else if(a=="tab"){S.tab=+d.t;S.pg=0;render()}
   else if(a=="set"){S.set[d.k]=d.v=="true"?true:d.v=="false"?false:isNaN(d.v)?d.v:+d.v;await save();render()}
   else if(a=="player")player(d.id);
   else if(a=="close")document.querySelector(".mod").remove();
-  else if(a=="play"){const c=S.career,t=T(c.team),op=TEAMS.filter(x=>x.div==t.div&&x.conf==t.conf&&x.id!=t.id);startGame(c,op[(c.week-1)%op.length].id)}
+  else if(a=="play"||a=="playgo"){document.querySelector(".mod")?.remove();if(a=="play"&&!ps.some(p=>p.pos=="QB"&&!p.bench&&p.slot===0)){const m=document.createElement("div");m.className="mod";m.innerHTML=`<div><h2>No starting QB</h2><div>Your QB slot is empty, so a Filler QB (rating 35) would play this game. Start a QB from the bench on the Roster screen first.</div><div class="row" style="margin-top:10px"><button class="btn on" data-a="qbfix">Go to roster</button><button class="btn" data-a="playgo">Play anyway</button></div></div>`;document.body.appendChild(m);return}
+    const c=S.career,t=T(c.team),op=TEAMS.filter(x=>x.div==t.div&&x.conf==t.conf&&x.id!=t.id);startGame(c,op[(c.week-1)%op.length].id)}
+  else if(a=="qbfix"){document.querySelector(".mod")?.remove();S.view="roster";S.tab=0;S.pg=0;render()}
   else if(a=="flip"){const p=ps.find(x=>x.id==d.id);if(!p.bench&&ps.filter(x=>x.bench&&POS[x.pos].side==POS[p.pos].side).length>=12)return toast("Bench is full (12 spots)");if(p.bench){const P2=ps.filter(x=>x.pos==p.pos&&!x.bench).map(x=>x.slot);p.slot=[...Array(SLOTS[p.pos]).keys()].find(k=>!P2.includes(k));p.bench=false;p.rested=false}else{p.bench=true;p.rested=true;p.slot=null}changed()}
   else if(a=="swap"){const p=ps.find(x=>x.id==d.id),q=ps.find(x=>x.id==d.b);const[a1,b1]=p.bench?[q,p]:[p,q];b1.slot=a1.slot;a1.slot=null;a1.bench=true;a1.rested=true;b1.bench=false;b1.rested=false;changed()}
 });
