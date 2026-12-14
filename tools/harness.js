@@ -66,7 +66,9 @@ function load(opts = {}) {
   const document = {
     documentElement: el("html"), body: el("body"),
     querySelector: s => s === "#app" ? app : s === "#toast" ? toast : s === "#file" ? file : (nodes[s] || null),
-    querySelectorAll: () => [], createElement: el, addEventListener(k, f) { (this.l = this.l || {})[k] = f; },
+    querySelectorAll: () => [], createElement: el,
+    // several scripts add document listeners (v2.9+); l[k] calls them all in order and waits for async ones
+    addEventListener(k, f) { const L = (this.ls = this.ls || {}); (L[k] = L[k] || []).push(f); (this.l = this.l || {})[k] = async ev => { for (const g of L[k]) await g(ev); }; },
   };
   const ctx = {
     console, document, setTimeout, clearTimeout, setImmediate, URL, Blob, JSON,
