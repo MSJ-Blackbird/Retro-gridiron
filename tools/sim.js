@@ -18,7 +18,7 @@ const { load } = require("./harness");
 
 const A = process.argv.slice(2), arg = (k, d) => { const i = A.indexOf("--" + k); return i < 0 ? d : (A[i + 1] && !A[i + 1].startsWith("--") ? A[i + 1] : true); };
 const OPT = { games: +arg("games", 20), seed: +arg("seed", 1), bot: arg("bot", "mixed"), qmins: +arg("qmins", 2), team: arg("team", "BUF"),
-  dir: arg("dir", undefined), load: arg("load", undefined), json: !!arg("json", false), draw: !arg("nodraw", false), joy: arg("swipes", false) ? false : true, verbose: !!arg("v", false) };
+  dir: arg("dir", undefined), load: arg("load", undefined), json: !!arg("json", false), draw: !arg("nodraw", false), joy: arg("swipes", false) ? false : true, verbose: !!arg("v", false), plays: !!arg("plays", false) };
 
 const FW = 53.3, PX = 14, FPS = 30, DT = 1 / FPS;
 
@@ -37,7 +37,7 @@ async function main() {
 
   const tot = { games: 0, w: 0, l: 0, t: 0, pf: 0, pa: 0, plays: {}, res: {}, yds: 0, nplays: 0, tdGames: 0, opp: {}, errors: [], frames: 0 };
   const inc = (o, k, n = 1) => (o[k] = (o[k] || 0) + n), byCall = {};
-  let call = null; const called = k => { call = k; inc(tot.plays, k); };
+  let call = null, cur = null; const byPlay = {}, byMu = {}; const called = k => { call = k; inc(tot.plays, k); };
 
   for (let gi = 0; gi < OPT.games; gi++) {
     const err = e => { tot.errors.push(`game ${gi + 1}: ${e}`); };
@@ -61,10 +61,10 @@ async function main() {
         if (++frames > FPS * 60 * 60) { err("stuck: game ran over 60 real minutes, phase " + g.ph); break; }
         const ph = g.ph;
         if (ph !== lastPh) {
-          if (ph === "set") { snapX = g.x; playT = 0; if (g.fl !== (g.q % 2 ? 1 : -1)) err(`field direction wrong in Q${g.q}`); }
+          if (ph === "set") { snapX = g.x; playT = 0; cur = g.pid ? [g.pid + (g.kind === "run" || g.kind === "qb" ? "/" + g.kind : ""), g.mu] : null; if (g.fl !== (g.q % 2 ? 1 : -1)) err(`field direction wrong in Q${g.q}`); }
           if (ph === "dead" && g.res && g.kr) { tot.kr = (tot.kr || 0) + 1; tot.krYds = (tot.krYds || 0) + Math.round(g.res.x); release(); }
           else if (ph === "dead" && g.res) { inc(tot.res, g.res.kind); tot.yds += g.res.kind === "int" ? 0 : Math.round(g.res.x - snapX); tot.nplays++; if (g.res.kind === "td") myTD++; release();
-            if (call && g.res.kind !== "knee") { const b = byCall[call] = byCall[call] || { n: 0, yds: 0, td: 0 }; b.n++; b.yds += g.res.kind === "int" ? 0 : Math.round(g.res.x - snapX); if (g.res.kind === "td") b.td++; } call = null; }
+            if (call && g.res.kind !== "knee") { const b = byCall[call] = byCall[call] || { n: 0, yds: 0, td: 0 }; b.n++; b.yds += g.res.kind === "int" ? 0 : Math.round(g.res.x - snapX); if (g.res.kind === "td") b.td++; } call = null; if (cur && g.res.kind !== "knee") { const yy = g.res.kind === "int" ? 0 : Math.round(g.res.x - snapX), a = byPlay[cur[0]] = byPlay[cur[0]] || { n: 0, yds: 0 }, m = byMu[cur[1]] = byMu[cur[1]] || { n: 0, yds: 0 }; a.n++; a.yds += yy; m.n++; m.yds += yy; } cur = null; }
           if (ph === "sim" && g.bn && g.bn.b.includes("drive: ")) inc(tot.opp, g.bn.b.replace(/^.*drive: /, ""));
           if (ph === "pre" || ph === "ko" || ph === "pat") { think = .3 + rand() * .5; plan = null; }
           lastPh = ph;
@@ -81,7 +81,7 @@ async function main() {
             else if (behind || (g.ytg <= 2 && g.x >= 40)) { press("go"); think = .3; }
             else { press("punt"); inc(tot.plays, "punt"); }
           } else {
-            if (rand() < .4) press("chg");
+            if (g.pb && rand() < .7) gu.fire("click", { target: { dataset: { p: "pk", id: g.pb[Math.floor(rand() * g.pb.length)] } } }); else if (rand() < .4) press("chg");
             const r = rand(), bot = OPT.bot;
             const pRun = bot === "tap" ? 0 : bot === "run" ? .75 : .3, pTap = bot === "tap" ? 1 : bot === "run" ? .15 : .35, pQB = bot === "mixed" ? .05 : 0;
             if (r < pRun) { called("rb run"); tapEnt(g.rb); }
@@ -139,6 +139,7 @@ async function main() {
     kickReturns: tot.kr || 0, avgReturnTo: +((tot.krYds || 0) / (tot.kr || 1)).toFixed(1), otGames: tot.ot || 0, careerWeek: S.career.week, careerRecord: S.career.rec, saveRoundTrip: roundTrip, errors: tot.errors };
   if (OPT.json) console.log(JSON.stringify(out, null, 2));
   else {
+    if (OPT.plays) { for (const [k, b] of Object.entries(byPlay).sort()) console.log(`  ${k.padEnd(14)} ${String(b.n).padStart(4)} plays ${(b.yds / b.n).toFixed(2).padStart(6)} yds`); for (const [k, b] of Object.entries(byMu)) console.log(`  matchup ${k}: ${b.n} plays ${(b.yds / b.n).toFixed(2)} yds`); }
     console.log(`Retro Gridiron bot sim: ${out.games} games, bot=${out.bot}, seed=${out.seed}, ${out.qmins}-min quarters`);
     console.log(`Record ${out.record}, avg score ${out.avgFor}-${out.avgAgainst}, games with a TD: ${out.gamesWithTD}/${out.games}`);
     console.log(`Plays ${out.plays}, yards/play ${out.yardsPerPlay}, TD ${pct(R.td)}, tackle ${pct(R.tackle)}, incomplete ${pct(R.inc)}, sack ${pct(R.sack)}, INT ${pct(R.int)}, out of bounds ${pct(R.oob)}`);
