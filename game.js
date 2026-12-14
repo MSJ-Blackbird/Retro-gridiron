@@ -45,7 +45,7 @@ function setupKR(){const g=G;g.fl=g.q%2?1:-1;const ps=g.my,qs=g.op,kl=g.kl,c=26.
   g.dfs=[...[0,1,2,3].map(i=>pl(qs,"DL",i)),...[0,1,2].map(i=>pl(qs,"LB",i)),pl(qs,"CB",0),pl(qs,"CB",1),pl(qs,"S",0),pl(qs,"S",1)].map((p,i)=>E(p,"KC",40,4+i*4.5));
   const free=[...g.dfs];for(const b of bl.slice().sort((a,b)=>a.y-b.y)){const d=free.reduce((a,x)=>Math.abs(x.y-b.y)<Math.abs(a.y-b.y)?x:a);free.splice(free.indexOf(d),1);b.tg=d}
   Object.assign(g,{x:kl,fd:999,kr:true,off:o,qb:g.ret,el:[],cov:[],dl:[],lb:[],cr:null,rec:null,catcher:null,runp:false,t:0,stop:false,qr:null,tk:null,hold:0,inp:{on:0}});g.cam=g.cam||{x:kl,y:c};gui()}
-function block(c,dt){const g=G;for(const b of g.off){if(b===c)continue;b.cool=Math.max(0,(b.cool||0)-dt);let d=b.tg;
+function block(c,dt){const g=G;for(const b of g.off){if(b===c||(!g.kr&&b.role=="QB"))continue;b.cool=Math.max(0,(b.cool||0)-dt);let d=b.tg;
     if(b.en>0){b.en-=dt;if(d&&!(d.gr>0)){d.hb=Math.max(d.hb||0,.05);b.x=d.x-.9;b.y=d.y}if(b.en<=0){b.cool=.8;b.tg=null}continue}
     if(!d||d.gr>0||d.hb>0){d=b.tg=g.dfs.filter(x=>!(x.gr>0)&&!(x.hb>0)).reduce((a,x)=>!a||D(x,b)<D(a,b)?x:a,null);if(!d){mv(b,c.x+2,c.y,b.spd*.5,dt);continue}}
     mv(b,d.x-.8,d.y+(c.y-d.y)*.1,b.spd*.9,dt);
@@ -90,12 +90,12 @@ function carry(dt){const g=G,c=g.cr,i=g.inp,held=d=>(g.runp&&g.t<g.hold&&d.role=
   if(S.set.joy&&m>12){vx=sp*(i.x-i.x0)/m;vy=sp*(i.y-i.y0)/m;if(vx<-sp*.25){vx=-sp*.25;vy=Math.sign(vy||1)*Math.sqrt(sp*sp-vx*vx)}}else{const sv=i.on?cl((i.y-i.y0)/45,-1,1):0;vy=sv*sp*.6;vx=Math.sqrt(sp*sp-vy*vy)}
   c.x+=vx*dt;c.y+=(vy+(c.jy||0))*dt;c.jy=(c.jy||0)*.85;c.vx=vx;c.vy=vy;
   if(c.x>=100)return end("td",c.x);if(c.y<0||c.y>FW)return end("oob",c.x);
-  if(g.kr)block(c,dt);else for(const e of g.off)if(e.role=="OL")mv(e,g.x+.8,e.y,2.5,dt);
+  if(g.kr||g.runp)block(c,dt);else for(const e of g.off)if(e.role=="OL")mv(e,g.x+.8,e.y,2.5,dt);
   for(const d of g.dfs){d.cd-=dt;if(d.gr>0){d.gr-=dt;if(d.gr<=0&&d.an=="trip")d.an=null;continue}if(scrm&&g.cov.some(a=>a[0]===d))continue;const h=held(d);if(d.hb>0)d.hb-=dt;
-    if(h&&g.kr)mv(d,c.x,c.y,d.spd*.25,dt);else if(h)mv(d,d.x+.01,d.ty,d.spd*.6,dt);else mv(d,c.x+c.vx*.3,c.y+c.vy*.3,d.spd*.95,dt);
-    if(d.cd<=0&&D(d,c)<1.35){d.cd=1.5;const win=c.jk>0,p=cl(.68+(d.p.vis[0]-c.p.vis[0])/300+g.df.tk,.4,.92)*(h?.45:1)*(win?.7:1);
+    if(h&&(g.kr||d.ty==null||d.hb>0))mv(d,c.x,c.y,d.spd*.25,dt);else if(h)mv(d,d.x+.01,d.ty,d.spd*.6,dt);else if(g.runp&&!g.kr&&g.t<.55&&d.role!="DL")continue;else mv(d,c.x+c.vx*.3,c.y+c.vy*.3,d.spd*.95,dt);
+    if(d.cd<=0&&D(d,c)<(d.hb>0?.95:1.35)){d.cd=1.5;const win=c.jk>0,p=cl(.68+(d.p.vis[0]-c.p.vis[0])/300+g.df.tk,.4,.92)*(d.hb>0?.18:h?.45:1)*(win?.7:1);
       if(Math.random()<p){d.gr=1.4;d.fc=d.x>c.x?-1:1;d.x=c.x-d.fc*1.3;d.y=c.y+(d.y>c.y?.45:-.45);an(d,"dive");an(c,"fall");shake(.12);if(Math.random()<.12&&!win){c.x+=rr(1.5,3.5)}return end("tackle",c.x)}
-      d.gr=1.3;c.bs=.5;an(d,"trip",.4);d.fc=d.x>c.x?-1:1;if(win)pop(c.x,c.y,"JUKE!","#a6ff6a");else{an(c,"stiff",.4);pop(c.x,c.y,"BROKEN TACKLE!","#f5c518")}}}
+      d.gr=1.3;c.bs=.8;an(d,"trip",.4);d.fc=d.x>c.x?-1:1;if(win)pop(c.x,c.y,"JUKE!","#a6ff6a");else{an(c,"stiff",.4);pop(c.x,c.y,"BROKEN TACKLE!","#f5c518")}}}
   }
 function sep(){const g=G,a=[...g.off,...g.dfs].filter(e=>!(e.gr>0)&&e!==g.cr);for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++){const p=a[i],q=a[j],d=D(p,q);if(d<.9&&d>.001){const m=(.9-d)/2/d,ox=(p.x-q.x)*m,oy=(p.y-q.y)*m;p.x+=ox;p.y+=oy;q.x-=ox;q.y-=oy}}}
 function end(k,x){const g=G,q=g.qb.p,y=Math.round(x-g.x),cr=g.cr||g.qb;g.res={kind:k,x};if(k=="tackle"&&g.cr&&!g.cr.an)g.cr.pr=1;g.ph="dead";g.tm=k=="td"?2.2:k=="inc"?2.5:1.1;g.stop=k=="inc"||k=="oob"||k=="td";

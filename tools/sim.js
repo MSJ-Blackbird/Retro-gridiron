@@ -106,6 +106,8 @@ async function main() {
           // steer: forward plus push away from defenders ahead, stay in bounds
           let vx = 1, vy = 0;
           for (const dd of g.dfs) { if (dd.gr > 0) continue; const dx = dd.x - c.x, dy = dd.y - c.y, dist = Math.hypot(dx, dy); if (dist < 6 && dx > 0.5 && Math.abs(dy) < 3) { vy -= Math.sign(dy || (rand() - .5)) * (6 - dist) / 6 * .7; } }
+          // v2.8: like a player following the yellow arrow, aim for the called hole until past the line
+          if (g.runp && g.hy != null && c.x < g.x + 1.5) { vy = Math.max(-1.2, Math.min(1.2, (g.hy - c.y) * .6)); }
           if (c.y < 5) vy += .8; if (c.y > FW - 5) vy -= .8;
           const m = Math.hypot(vx, vy); el0.fire("pointermove", ev(W / 2 + vx / m * 50, H / 2 + vy / m * 50, now));
           const near = g.dfs.find(dd => !(dd.gr > 0) && Math.hypot(dd.x - c.x, dd.y - c.y) < 1.8);
