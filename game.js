@@ -43,10 +43,10 @@ const pl=(ps,pos,i)=>{const k=(ps===G.my?"m":"o")+pos+i;if(G.sub[k])return G.sub
   const used=Object.values(G.sub),b=ps.filter(p=>p.pos==pos&&p.bench&&!(p.inj>0)&&!used.includes(p)).sort((a,b)=>b.ovr-a.ovr)[0];if(b){G.sub[k]=b;return b}
   return G.fc[k]=G.fc[k]||fillP(pos)};
 const sfx=n=>{if(window.SFX)SFX.play(n)};
-// GUESS: injury odds per tackle. Mostly 1-2 weeks, sometimes longer
-function injure(e){const p=e.p;if(p.name=="Filler"||p.inj>0)return;const r=Math.random(),w=r<.5?1:r<.75?2:r<.93?ri(3,4):ri(6,8);p.inj=w;
-  const mine=G.my.includes(p);if(mine)G.inj.push(`${p.pos} ${p.name} (${w} week${w>1?"s":""})`);pop(e.x,e.y,"INJURED",mine?"#ff5a3c":"#ffb0a0");
-  if(!p.bench){const ps=mine?G.my:G.op;delete G.sub[(mine?"m":"o")+p.pos+p.slot];pl(ps,p.pos,p.slot)}else for(const k in G.sub)if(G.sub[k]===p){delete G.sub[k];const ps=k[0]=="m"?G.my:G.op;pl(ps,p.pos,+k.slice(-1))}}
+// injuries happen after a game, not during it (there are no in-game subs)
+// GUESS: each of your starters (not the kicker/punter) has a 1.5% chance, about one injury every 3 games. Mostly 1-2 weeks
+function postInjuries(g){for(const p of g.my){if(p.bench||p.name=="Filler"||p.inj>0||POS[p.pos].side=="K"||Math.random()>=.015)continue;
+  const r=Math.random(),w=r<.5?1:r<.75?2:r<.93?ri(3,4):ri(6,8);p.inj=w;g.inj.push(`${p.pos} ${p.name} (${w} week${w>1?"s":""})`)}}
 const sa=(ps,sd)=>avg(ps.filter(p=>!p.bench&&POS[p.pos].side==sd).map(p=>p.vis[0]));
 const ent=(p,tm,role,x,y)=>({p,tm,role,x,y,vx:0,vy:0,spd:(5.5+p.vis[1]*.035)*SK*(tm?G.df.ds:1),rt:null,ri:0,cd:0,sl:0});
 const nm=p=>p.name.split(" ")[1]||p.name;
@@ -122,7 +122,7 @@ function thr(i){const g=G,q=g.qb,dx=i.x0-i.x,dy=i.y0-i.y;
 function land(){const g=G,t=g.tgt,r=g.rec,q=g.qb.p;if(!r||D(r,t)>g.df.cr)return end("inc",g.x);
   const d=g.dfs.reduce((a,b)=>D(a,t)<D(b,t)?a:b),dd=D(d,t),len=Math.hypot(t.x-g.qb.x,t.y-g.qb.y);
   let pc=.5+r.p.vis[0]/260+(q.attrs[0]-60)/400-(dd<2.2?.3*d.p.vis[0]/100:0);if(len>25)pc*=cl(.55+q.attrs[1]/200,.5,1);pc=cl(pc+g.df.pc+.08*(g.mu||0),.12,.95);
-  if(dd<2.2&&Math.random()<(.05+.15*d.p.vis[0]/100)*g.df.ki*(1-.3*(g.mu||0)))return end("inc",g.x);if(Math.random()<pc){an(r,"catch",.28);sfx("catch");g.cr=r;g.catcher=r;g.ph="run";g.t=0;g.hold=0;st(q,"cmp",1);st(r.p,"rec",1);return}
+  if(dd<2.2&&Math.random()<(.05+.15*d.p.vis[0]/100)*g.df.ki*(1-.3*(g.mu||0)))return end("inc",g.x);if(Math.random()<pc){if(dd<2.2||len>25){an(r,"leap",.45);r.lp=.45}else an(r,"catch",.28);sfx("catch");g.cr=r;g.catcher=r;g.ph="run";g.t=0;g.hold=0;st(q,"cmp",1);st(r.p,"rec",1);return}
   if(dd<2.2&&Math.random()<(.06+.14*d.p.vis[0]/100)*g.df.ki*(1-.3*(g.mu||0))){an(d,"catch",.4);d.x=t.x;d.y=t.y;st(q,"int",1);st(d.p,"dint",1);sfx("boo");return end("int",t.x)}
   end("inc",g.x)}
 // a back kept in to block picks up the nearest free rusher
@@ -138,12 +138,13 @@ function air(dt){const g=G,q=g.qb;
   if(g.ph=="fly"&&g.t>.2)for(const d of g.dfs.slice().sort((a,b)=>D(a,g.tgt)-D(b,g.tgt)).slice(0,2))mv(d,g.tgt.x,g.tgt.y,d.spd*.6,dt);
   const pk=g.t>g.pk;for(const d of g.dl){if(d.hb>0){d.hb-=dt;continue}mv(d,q.x,q.y,d.spd*(pk?(g.drw?.7:.95):.15),dt)}if(g.spy)mv(g.spy,q.x+3,q.y,g.spy.spd*(pk?.8:.2),dt);
   for(const b of g.bl){if(b.hb>0){b.hb-=dt;continue}if(g.t>.2)mv(b,q.x,q.y,b.spd*.6,dt)}
-  const rush=[...g.dl,...g.bl];if(g.ph=="pocket"&&!g.drw&&(rush.some(d=>!(d.hb>0)&&D(d,q)<1.2)||g.t>g.pk+2)){const s=rush.reduce((a,b)=>D(a,q)<D(b,q)?a:b);s.fc=s.x>q.x?-1:1;s.x=q.x-s.fc*1.2;s.y=q.y+(s.y>q.y?.45:-.45);an(s,"dive");an(q,"sack",.4);st(s.p,"sk",1);sfx("crunch");if(Math.random()<.015)injure(q);shake(.25);return end("sack",q.x)}
+  const rush=[...g.dl,...g.bl];if(g.ph=="pocket"&&!g.drw&&(rush.some(d=>!(d.hb>0)&&D(d,q)<1.2)||g.t>g.pk+2)){const s=rush.reduce((a,b)=>D(a,q)<D(b,q)?a:b);s.fc=s.x>q.x?-1:1;s.x=q.x-s.fc*1.2;s.y=q.y+(s.y>q.y?.45:-.45);an(s,"dive");an(q,"fall",.36);st(s.p,"sk",1);sfx("crunch");shake(.25);return end("sack",q.x)}
   if(g.ph=="fly"&&g.t>=g.T)land()}
 function carry(dt){const g=G,c=g.cr,i=g.inp,held=d=>(g.runp&&g.t<g.hold&&d.role=="DL")||d.hb>0;
   const scrm=g.cr===g.qb&&!g.runp&&c.x<g.x;if(scrm){for(const r of g.el)follow(r,dt);for(const[d,r,cc]of g.cov)if(!(d.gr>0))mv(d,r.x+cc,r.y,d.spd*(.8+d.p.vis[0]/500),dt)}
   const fade=cl((g.t-(2+c.p.vis[3]/40))*.08,0,.3);c.tire=fade/.3;
   const sp=c.spd*(1-fade)*(c.bs>0?1.2:.95)*(c.sl>0?.6:1);c.bs=Math.max(0,(c.bs||0)-dt);c.jk=Math.max(0,(c.jk||0)-dt);c.jcd=Math.max(0,(c.jcd||0)-dt);
+  if(c.lp>0){c.lp-=dt;c.x+=c.spd*.35*dt;for(const d of g.dfs)if(!(d.gr>0))mv(d,c.x,c.y,d.spd*.5,dt);return}
   if(c.sld>0){c.sld-=dt;c.x+=sp*1.6*c.sld*dt;if(c.x>=100)return end("td",c.x);if(c.sld<=0)return end("slide",c.x);for(const d of g.dfs)if(!(d.gr>0))mv(d,c.x+.8,c.y,d.spd*.6,dt);return}
   if(c.dv>0){c.dv-=dt;c.pr=1;c.x+=sp*1.7*dt;if(c.x>=100)return end("td",c.x);if(g.dfs.some(d=>!(d.gr>0)&&D(d,c)<1.6))c.dv=Math.min(c.dv,.04);if(c.dv<=0)return end("tackle",c.x);for(const d of g.dfs)if(!(d.gr>0))mv(d,c.x,c.y,d.spd*.95,dt);return}
   let vx,vy;const m=i.on?Math.hypot(i.x-i.x0,i.y-i.y0):0;
@@ -154,11 +155,11 @@ function carry(dt){const g=G,c=g.cr,i=g.inp,held=d=>(g.runp&&g.t<g.hold&&d.role=
   for(const d of g.dfs){d.cd-=dt;if(d.gr>0){d.gr-=dt;if(d.gr<=0&&d.an=="trip")d.an=null;continue}if(scrm&&g.cov.some(a=>a[0]===d))continue;const h=held(d);if(d.hb>0)d.hb-=dt;
     if(h&&(g.kr||d.ty==null||d.hb>0))mv(d,c.x,c.y,d.spd*.25,dt);else if(h)mv(d,d.x+.01,d.ty,d.spd*.6,dt);else if(g.runp&&!g.kr&&g.t<.55+.25*g.mu&&d.role!="DL"&&!g.bl.includes(d))continue;else mv(d,c.x+c.vx*.3,c.y+c.vy*.3,d.spd*.95,dt);
     if(d.cd<=0&&D(d,c)<(d.hb>0?.95:1.35)){d.cd=1.5;const win=c.jk>0,p=cl(.68+(d.p.vis[0]-c.p.vis[0])/300+g.df.tk,.4,.92)*(d.hb>0?.18:h?.45:1)*(win?.7:1)*(g.kr?1:1-.1*(g.mu||0));
-      if(Math.random()<p){st(d.p,"tk",1);d.gr=1.4;d.fc=d.x>c.x?-1:1;d.x=c.x-d.fc*1.3;d.y=c.y+(d.y>c.y?.45:-.45);an(d,"dive");an(c,"fall");shake(.12);sfx("thud");if(!g.kr||Math.random()<.5){if(Math.random()<.011)injure(c);else if(Math.random()<.004)injure(d)}if(Math.random()<.12&&!win){c.x+=rr(1.5,3.5)}return end("tackle",c.x)}
+      if(Math.random()<p){st(d.p,"tk",1);d.gr=1.4;d.fc=d.x>c.x?-1:1;d.x=c.x-d.fc*1.3;d.y=c.y+(d.y>c.y?.45:-.45);an(d,"dive");an(c,"fall");shake(.12);sfx("thud");if(Math.random()<.12&&!win){c.x+=rr(1.5,3.5)}return end("tackle",c.x)}
       d.gr=1.3;c.bs=.8;an(d,"trip",.4);d.fc=d.x>c.x?-1:1;sfx("cheer");if(win)pop(c.x,c.y,"JUKE!","#a6ff6a");else{an(c,"stiff",.4);pop(c.x,c.y,"BROKEN TACKLE!","#f5c518")}}}
   }
 function sep(){const g=G,a=[...g.off,...g.dfs].filter(e=>!(e.gr>0)&&e!==g.cr);for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++){const p=a[i],q=a[j],d=D(p,q);if(d<.9&&d>.001){const m=(.9-d)/2/d,ox=(p.x-q.x)*m,oy=(p.y-q.y)*m;p.x+=ox;p.y+=oy;q.x-=ox;q.y-=oy}}}
-function end(k,x){const g=G,q=g.qb.p,y=Math.round(x-g.x),cr=g.cr||g.qb;g.res={kind:k,x,fd:!g.pat&&!g.kr&&(k=="tackle"||k=="oob"||k=="slide")&&x>=g.fd&&x<100};if(k=="tackle"&&g.cr&&!g.cr.an)g.cr.pr=1;g.ph="dead";g.tm=k=="td"?2.2:k=="inc"?2.5:g.res.fd?1.7:1.1;g.stop=k=="inc"||k=="oob"||k=="td";
+function end(k,x){const g=G,q=g.qb.p,y=Math.round(x-g.x),cr=g.cr||g.qb;g.res={kind:k,x,fd:!g.pat&&!g.kr&&(k=="tackle"||k=="oob"||k=="slide")&&x>=g.fd&&x<100};if(k=="tackle"&&g.cr&&!g.cr.an)g.cr.pr=1;g.ph="dead";g.tm=k=="td"?2.2:k=="inc"?2.5:g.res.fd?1.9:1.1;g.stop=k=="inc"||k=="oob"||k=="td";
   if(g.pat||g.kr){if(g.kr){st(cr.p,"kr",1);st(cr.p,"kryd",y);if(k=="td")st(cr.p,"krtd",1)}}
   else if(g.catcher&&k!="sack"&&k!="int"){st(q,"pyd",y);st(g.catcher.p,"recyd",y);if(k=="td"){st(q,"ptd",1);st(g.catcher.p,"rectd",1)}}
   else if(g.runp||(g.cr&&g.cr===g.qb)){const rp=g.cr.p;st(rp,"car",1);st(rp,"ryd",y);if(k=="td")st(rp,"rtd",1)}
@@ -213,7 +214,7 @@ function special(k){const g=G,x=g.x;
     sfx("kick");if(Math.random()<p){g.sc[0]+=3;sfx("cheer");return myEnd("FIELD GOAL GOOD",kickStart(),0)}sfx("miss");return myEnd("FIELD GOAL MISSED",100-x,0)}
   const net=cl(ri(36,50)+(pl(g.my,"P",0).vis[0]-70)/8,28,60);myEnd("PUNT",x+net>=100?20:100-(x+net),-.04)}
 function fin(){const g=G,f=g.nx;g.nx=null;if(f)f()}
-function final(){const g=G;g.ph="end";g.bn=null;gui()}
+function final(){const g=G;postInjuries(g);g.ph="end";g.bn=null;gui()}
 function finish(save){const c=S.career;if(save){const w=G.sc[0]>G.sc[1],l=G.sc[0]<G.sc[1];c.rec=c.rec||{w:0,l:0,t:0};w?c.rec.w++:l?c.rec.l++:c.rec.t++;
   c.log.push({yr:c.year,wk:c.week,opp:G.opp.id,s:G.sc.slice()});for(const p of G.my)if(!p.bench)p.gp=(p.gp||0)+1;if(window.RGAW)RGAW.gameDone(c,G.gs);if(window.RGS2&&c.season)RGS2.gameDone(c,G.sc[0],G.sc[1])}
   cancelAnimationFrame(G.raf);G.el0.remove();if(window.SFX)SFX.crowd(false);G=null;S.view=save&&c.season&&c.season.last?"weekres":"home";if(save)window.save();render()}
@@ -232,17 +233,19 @@ function gui(){const g=G,e=g.gui;let h="";const B=(p,t)=>`<button class="btn" st
   e.innerHTML=h+(g.ph!="end"?`<button class="btn" style="position:fixed;right:6px;top:22px;padding:3px 8px;background:#17284fdd" data-p="quit">X</button>`:"")}
 // which picture a player shows this frame: one-off moves first, then lying down, then what the play calls for
 function poseOf(e){const g=G,t=g.time-(e.at||0),ph=g.ph,carry=e===g.cr||(e===g.qb&&!g.cr&&(ph=="pre"||ph=="set"||ph=="pocket"))||(g.kr&&e===g.ret&&ph!="dead");
-  if(ph=="dead"&&g.res&&g.res.fd&&e===g.cr&&g.tm<1.15){e.gr=0;e.pr=0;return g.tm>1?"signal0":"signal"+(1+Math.floor(g.time*4)%2)}
+  const flat=e.gr>0||e.pr||(e.an&&(STAY[e.an]||e.an=="trip"));
+  if(ph=="dead"&&g.res&&g.res.fd&&e===g.cr){if(g.tm<1.15){e.gr=0;e.pr=0;return g.tm>1?"signal0":"signal"+(1+Math.floor(g.time*4)%2)}if(flat&&g.tm<1.5)return"getUp"+Math.min(2,Math.floor((1.5-g.tm)/.12))}
+  if(ph=="dead"&&flat&&g.res&&g.res.kind!="td"&&g.tm<.45)return"getUp"+Math.min(2,Math.floor((.45-g.tm)/.15));
   if(e.an){const n=e.an,d=e.ad;
     if(n=="throw")return t<d?"throw"+Math.min(2,Math.floor(t/d*3)):null;
-    if(n=="kneel")return"kneel"+(t<d?0:1);if(n=="spike")return"spike"+(t<d*.5?0:1);
+    if(n=="kneel")return"kneel"+(t<d?0:1);if(n=="leap"){if(t<d)return"leap"+Math.min(2,Math.floor(t/d*3));e.an=null}else if(n=="spike")return"spike"+(t<d*.5?0:1);
     if(STAY[n]||n=="trip")return n+Math.min(3,Math.floor(t/d*4));
     if(t<d)return n=="catch"?"catch":n=="stiff"?"stiff":n=="juke"?"juke":null;e.an=null}
   if(e.gr>0||e.pr)return"down";
   if(ph=="dead"&&g.res&&g.res.kind=="td"&&e===g.cr)return Math.floor(g.time*3)%3==2?"spike1":"celeb";
   if(ph=="pre"||ph=="set"||ph=="ko"){if(g.kr)return"ready";return e.role=="OL"||e.role=="DL"?"three":e.role=="QB"?"qbset":e.role=="TE2"?"three":"ready"}
   if(e.ms>1.2){const f=Math.floor((e.rp||0)*8/2.6)%8;return(carry?"carry":"run")+f}
-  if(e.role=="OL"||e.role=="DL"||e.role=="BK"||e.role=="TE2"||e.en>0)return(ph=="pocket"||ph=="fly"||ph=="run")&&e.ms>.1?"block":ph=="dead"?"stand":"block";
+  if(e.role=="OL"||e.role=="DL"||e.role=="BK"||e.role=="TE2"||e.en>0)return ph=="dead"?"stand":"block"+(Math.floor(g.time*3+e.y)%2);
   if(e===g.qb&&(ph=="pocket"||ph=="fly"))return"qbset";
   return ph=="dead"?"stand":"ready"}
 function sprite(k,e){const g=G,[x,y]=scr(e.x,e.y),X=Math.round(x),Y=Math.round(y),u=U*(1+(g.z-1)*.75);
