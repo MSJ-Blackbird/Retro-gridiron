@@ -249,9 +249,9 @@ function sprite(k,e){const g=G,[x,y]=scr(e.x,e.y),X=Math.round(x),Y=Math.round(y
   const pose=poseOf(e),lying=/^(down|dive3|fall3|sack3|trip3|bdive3)$/.test(pose),team=e.tm?g.opp:g.my0,num=e.p.num||null;
   k.fillStyle="#0005";k.fillRect(X-(lying?13:6)*u/2*1.6,Y-u,(lying?13:6)*u*1.6,u*1.5);
   const f=window.RGS&&RGS.get(team,e.tm?g.away:false,SKIN[(e.p.face||[1])[0]]||SKIN[1],num,pose,e.fc*g.fl<0);
-  if(!f){const t=e.tm?g.dc:g.mc,R=(a,b,w,h,c)=>{k.fillStyle=c;k.fillRect(X+a*u,Y+b*u,w*u,h*u)};if(lying){R(-5,-4,10,3,t.c1);return}R(-3,-8,6,5,t.c1);R(-2,-12,4,4,SKIN[1]);return}
+  if(!f){e.hb=false;const t=e.tm?g.dc:g.mc,R=(a,b,w,h,c)=>{k.fillStyle=c;k.fillRect(X+a*u,Y+b*u,w*u,h*u)};if(lying){R(-5,-4,10,3,t.c1);return}R(-3,-8,6,5,t.c1);R(-2,-12,4,4,SKIN[1]);return}
   k.save();k.translate(X,Y);k.scale(e.fc,1);k.drawImage(f.c,-f.ox*u,-f.oy*u,f.c.width*u,f.c.height*u);k.restore();
-  e.hd=f.hand?[X+e.fc*f.hand[0]*u,Y+f.hand[1]*u]:null;
+  e.hd=f.hand?[X+e.fc*f.hand[0]*u,Y+f.hand[1]*u]:null;e.hb=!!f.ball;
   if(G.ph=="pocket"&&G.el.includes(e)){k.fillStyle="#f5c518";k.font="bold 11px monospace";ft(k,"★",X-5,Y-25*u-2)}}
 function dots(k,a,b,col){const len=Math.hypot(b.x-a.x,b.y-a.y),h=Math.min(28,len*.9);k.fillStyle=col;for(let n=1;n<=14;n++){const r=n/14,p=scr(a.x+(b.x-a.x)*r,a.y+(b.y-a.y)*r);k.fillRect(p[0]-1.5,p[1]-Math.sin(Math.PI*r)*h-1.5,3,3)}}
 // grass texture (drawn once) and the crowd behind each end zone
@@ -293,7 +293,7 @@ function draw(){const g=G;if(innerWidth!=g.W||innerHeight!=g.H){g.W=innerWidth;g
   const all=[...g.off,...g.dfs].sort((a,b)=>a.y-b.y);for(const e of all)sprite(k,e);
   let b=g.cr||g.qb,bp=scr(b.x,b.y),z=0;if(g.ph=="dead"&&g.res.kind=="inc"&&g.tgt)bp=scr(g.tgt.x,g.tgt.y);if(g.ph=="fly"){const r=cl(g.t/g.T,0,1),p=lerp(g,r);bp=scr(p.x,p.y);const hh=Math.min(28,Math.hypot(g.tgt.x-g.bs.x,g.tgt.y-g.bs.y)*.9),s0=scr(g.bs.x,g.bs.y),s1=scr(g.tgt.x,g.tgt.y);z=Math.sin(Math.PI*r)*hh;g.ba=Math.atan2(s1[1]-s0[1]-Math.cos(Math.PI*r)*Math.PI*hh,s1[0]-s0[0]);dots(k,g.bs,g.tgt,"#fff6")}
   k.fillStyle="#0005";k.fillRect(bp[0]-4,bp[1],8,3);{const hold=g.ph!="fly"&&!(g.ph=="dead"&&g.res.kind=="inc")&&b.hd,bi=window.RGS&&RGS.ball(g.ph=="fly"?g.ba:hold?-.6:0);
-    const bx=hold?b.hd[0]:bp[0],by=hold?b.hd[1]:bp[1]-z-(g.ph=="dead"?5:12);if(bi)k.drawImage(bi,Math.round(bx)-11,Math.round(by)-11,22,22);else{k.fillStyle="#7a3b12";k.fillRect(bx-4,by-3,8,5)}}
+    const bx=hold?b.hd[0]:bp[0],by=hold?b.hd[1]:bp[1]-z-(g.ph=="dead"?5:12);if(hold&&b.hb){}else if(bi)k.drawImage(bi,Math.round(bx)-11,Math.round(by)-11,22,22);else{k.fillStyle="#7a3b12";k.fillRect(bx-4,by-3,8,5)}}
   for(const f of g.fx){const p=scr(f.x,f.y);k.globalAlpha=Math.min(1,(1-f.t)*2.5);k.font="bold 13px monospace";k.textAlign="center";k.fillStyle="#000";ft(k,f.s,p[0]+1,p[1]-62-f.t*24+1);k.fillStyle=f.c;ft(k,f.s,p[0],p[1]-62-f.t*24);k.globalAlpha=1}
   const i=g.inp;if(S.set.joy&&g.ph=="run"&&i.on){const m=Math.hypot(i.x-i.x0,i.y-i.y0),q=Math.min(1,34/Math.max(m,1));k.strokeStyle="#fff8";k.lineWidth=2;k.beginPath();k.arc(i.x0,i.y0,34,0,6.3);k.stroke();k.fillStyle="#ffffffaa";k.beginPath();k.arc(i.x0+(i.x-i.x0)*q,i.y0+(i.y-i.y0)*q,12,0,6.3);k.fill()}if(i.on&&g.ph=="pocket"&&Math.hypot(i.x-i.x0,i.y-i.y0)>=14){const q=g.qb,a={x:q.x,y:q.y},e={x:Math.max(q.x-1,q.x+(i.x0-i.x)/PX*GAIN),y:cl(q.y+(i.y0-i.y)/PX*GAIN,.5,FW-.5)},t=scr(e.x,e.y);dots(k,a,e,"#fff");}
   k.setTransform(g.dpr,0,0,g.dpr,0,0);k.fillStyle="#000";k.fillRect(0,0,W,22);k.fillStyle="#fff";k.font="bold 14px monospace";k.textAlign="left";k.fillText(`${g.my0.id} ${g.sc[0]}  ${g.opp.id} ${g.sc[1]}`,10,16);k.textAlign="center";k.fillText(`${g.q>4?"OT":"Q"+g.q}  ${clock(Math.max(0,g.clk))}`,W/2,16);k.textAlign="right";
