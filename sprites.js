@@ -36,6 +36,7 @@ celebrate:[
  [11,12,"F..HHHHHF","F.HHHHHFF",".NHhHHFSG","..NhhHSgG",".NJJJJS..",".NJJJSJ..",".NJJJJJ..",".NJJJJJ..",".NNNNNN..","..PPPP...","..ppPP...","..ppPP...",".pp.PP...",".pp.PP...",".kk.KK...",".kk.KK...",".YYYYYY.."]
 ],
 spike:[
+ [11,12,"......BBb","...HHHbBB","..HHHHFH.",".HHHHFFG.",".HhHHSFG.","..hhHSgG.",".NJJSJJ..",".NJJSJJ..",".NJJJJJ..",".NJJJJJ..",".NNNNNNF.","..PPPP...","..ppPP...","..pp.PP..",".pp..PP..",".pp...PP.","kk....KK.","kk....KK.","YYY...YYY"],
  [10,14,"........HHHH.",".......HHHHHH","......HHHHHFG","......HhHHFFG",".......hhHHgG","....NJJJJJ...","....NJJJSJ...","....NJJJJS...","....NJJJJS...","...PPPPNNNS..","...FpPP...F..","..pp..PP...F.","..pp...PP..F.",".pp.....PP...","kk......KK...","kk......KK...","YYY.....YYY.."]
 ],
 kick:[
@@ -102,9 +103,23 @@ throw:[
  [10,13,"......HHHH..",".....HHHHHH.","....HHHHHFGF","....HhHHFFF.",".....hhHHSG.","...NJJJSS...","...NJJSJJ...","...NJJJJJ...","...NJJJJJ...","..FNNNNNN...","..FPPPP.....","...ppPP.....","..pp..PP....","..pp...PP...",".pp.....PP..","kk......KK..","kk......KK..","YYY.....YYY."],
  [10,14,"........HHHH.",".......HHHHHH","......HHHHHFG","......HhHHFFG",".......hhHHgG","....NJJJJJ...","....NJJJSJ...","....NJJJJS...","....NJJJJJS..","...PPPPNNNF..","...FpPP...F..","..pp..PP..F..","..pp...PP....",".pp.....PP...","kk......KK...","kk......KK...","YYY.....YYY.."]
 ],
+kneel:[
+ [10,15,"......HHHH.",".....HHHHHH","....HHHHHFG","....HhHHFFG",".....hhHHgG","...NJJJJJ..","...NJJJSJ..","...NJJJSBBb","...NJJJSbBB","...NNNNNN..","...PPPP....","...ppPP....","..pp..PPP..","..pp...KK..","kkk....KK..","YYY....YYY."],
+ [10,16,"......HHHH.",".....HHHHHH","....HHHHHFG","....HhHHFFG",".....hhHHgG","...NJJJJJ..","...NJJJSJ..","...NJJJSBBb","...NJJJSbBB","...NNNNNN..","...PPPP....","...ppPPPPP.","...pp...KK.","kkkkp...KK.","YYY.....YYY"]
+],
+slide:[
+ [11,14,"..HHHH......",".HHHHHH.....","HHHHHFG.....","HhHHFFG.....",".hhHHgG.....","NJJJJJ......","NJJJSJ......","NJJJSBBb....","NJJJSbBB....","NNNNNN......","F.PPPP......","..ppPP......","...ppPPP....","...pp..PP...","....pp..KKK.",".....kkk.YYY","......YYY..."],
+ [9,19,"..HHHH..........",".HHHHHH.........","HHHHHFG.........","HhHHFFG.........",".hhHHgG.........","..NJJSJBBb......","..NJJJSbBB......",".NNNNNSPPpp.....","F.....PPPPPpkYkk","F.........PPKYKK",".............Y.."],
+ [9,18,".....BBb........",".....bBB........","..HHHF..........",".HHHHFH.........","HHHHSFG.........","HhHHSFG.........",".hhHSgG.........","..NJSJJ.........","..NJJJPPP.......",".NNNNNPPPpp.....","F.....PPPPPpkYkk","F.........PPKYKK",".............Y.."]
+],
+signal:[
+ [12,13,"...HHHH.","..HHHHHH",".HHHHHFG",".HhHHFFG","..hhHHgG","NJJJJJ..","NJJJSJ..","NJJJJS..","NJJJJS..","NNNNNNF.",".PPPP...",".ppPP...",".ppPP...",".ppPP...",".ppPP...",".kkKK...",".kkKK...",".YYYYY.."],
+ [12,13,"...HHHH....","..HHHHHH...",".HHHHHFG...",".HhHHFFG...","..hhHHgG...","NJJJJJ.....","NJJJSSSSFFF","NJJJJJ.....","NJJJJJ.....","NNNNNN.....",".PPPP......",".ppPP......",".ppPP......","pp..PP.....","pp..PP.....","kk..KK.....","kk..KK.....","YYY.YYY...."],
+ [12,13,"...HHHH...","..HHHHHH..",".HHHHHFG.F",".HhHHFFGF.","..hhHHgS..","NJJJJSS...","NJJJSJ....","NJJJJJ....","NJJJJJ....","NNNNNN....",".PPPP.....",".ppPP.....",".ppPP.....","pp..PP....","pp..PP....","kk..KK....","kk..KK....","YYY.YYY..."]
+],
 };
 // where the ball sits in frames that carry it ([x, y] in the cell, or null)
-const HANDS={"qbSet":[[20,21]],"stiffArm":[[18,22]],"juke":[[17,22]],"carry":[[18,21],[18,22],[18,21],[18,21],[18,21],[18,22],[18,21],[18,21]],"diveBall":[[19,22],[20,24],[21,29],[21,32]],"tumble":[[19,22],[20,24],[21,31],[21,32]],"throw":[[11,14],null,null]};
+const HANDS={"qbSet":[[20,21]],"stiffArm":[[18,22]],"juke":[[17,22]],"spike":[[18,13],null],"carry":[[18,21],[18,22],[18,21],[18,21],[18,21],[18,22],[18,21],[18,21]],"diveBall":[[19,22],[20,24],[21,29],[21,32]],"tumble":[[19,22],[20,24],[21,31],[21,32]],"throw":[[11,14],null,null],"kneel":[[19,23],[19,24]],"slide":[[17,22],[17,25],[15,19]]};
 const SKINS=['#f1c7a0','#d9a066','#a86b42','#6e432a'];
 const FIXED={G:'#9e9e9e',g:'#808080',B:'#7a3b12',b:'#4a240b',W:'#ffffff',w:'#d8d8d8',a:'rgba(255,255,255,.52)',x:'rgba(38,38,38,.48)'};
 const rgb=h=>{h=String(h||'#ffffff').replace('#','');if(h.length===3)h=h.replace(/./g,'$&$&');return [0,2,4].map(i=>parseInt(h.slice(i,i+2),16));};
