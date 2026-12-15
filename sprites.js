@@ -1,113 +1,168 @@
-// v2.7: pixel-art players. Original art, drawn at runtime from a small "puppet" (joints + limbs) so every pose,
-// team colour, skin tone and jersey number comes from one definition. Each frame is drawn smooth at sprite
-// resolution, then snapped to a fixed palette with hard alpha and a dark outline, so it reads as pixel art.
-// RGS.get(look, pose, frame, mirrorDigits) -> {c: canvas, ox, oy, hand:[x,y]} (cached).  RGS.ball(angle) -> canvas.
+// v3.3: low-res players stored as text grids (no image file). Original Retro Gridiron art.
+// Each frame is [x, y, row, row, ...] placed inside a 34x34 cell; '.' is empty. Edit a row to change a frame.
+//  H helmet  h helmet shadow  G/g facemask  F skin (face and arms)
+//  J jersey  S near sleeve  N jersey shadow / far sleeve
+//  P near leg  p far leg  o pants seam  K near sock  k far sock  Y shoe
+//  B/b ball (frames that hold the ball draw it themselves)   W/w white  a faded white  x ground shadow
+// RGS.get(team, away, skin, no, pose, mir) -> {c: canvas, ox, oy, hand, ball}. SCALE sets how big a grid pixel is.
 (()=>{
-const SW=36,SH=38,OX=18,OY=34; // frame size and the foot point (ground under the hips) inside it
-const R=Math.PI/180;
-const hex=h=>{h=h.replace("#","");if(h.length==3)h=h.split("").map(c=>c+c).join("");return[0,2,4].map(i=>parseInt(h.substr(i,2),16))};
-const toHex=a=>"#"+a.map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,"0")).join("");
-const shade=(h,f)=>toHex(hex(h).map(v=>f<1?v*f:v+(255-v)*(f-1)));
-const lum=h=>{const[r,g,b]=hex(h);return(.299*r+.587*g+.114*b)/255};
-// 3x5 digits for jersey numbers
-const DG=["111101101101111","010110010010111","111001111100111","111001111001111","101101111001001","111100111001111","111100111101111","111001010010010","111101111101111","111101111001111"];
-
-// ---- poses. Angles in degrees: limbs measured from straight down, + swings forward (toward the way the player faces).
-// lean: torso tilt forward. legs/arms: [near, far] as [upper angle, bend]. rot: whole body tipped forward (+) or back (-).
-// lift: raise off the ground (in sprite px). ball: which hand carries it (0 near, 1 far, null none).
-const P={
-  stand:{lean:4,legs:[[6,4],[-6,4]],arms:[[12,25],[-10,25]]},
-  ready:{lean:22,legs:[[30,45],[-12,30]],arms:[[30,50],[20,50]]},           // skill players before the snap
-  three:{lean:70,legs:[[75,115],[45,105]],arms:[[-5,0],[35,60]],low:1},    // linemen 3-point stance
-  qbset:{lean:12,legs:[[18,25],[-14,20]],arms:[[40,85],[35,90]],ball:0},
-  block:{lean:32,legs:[[34,40],[-26,15]],arms:[[78,25],[70,30]]},
-  catch:{lean:0,legs:[[10,10],[-14,25]],arms:[[165,10],[150,15]],lift:1},
-  throw0:{lean:-12,legs:[[24,10],[-24,15]],arms:[[-120,95],[70,30]],ball:0}, // wind-up: ball behind the head
-  throw1:{lean:14,legs:[[20,15],[-30,30]],arms:[[150,10],[-20,30]]},          // release
-  throw2:{lean:26,legs:[[28,30],[-32,25]],arms:[[60,15],[-30,40]]},           // follow-through
-  stiff:{lean:20,legs:[[38,30],[-30,55]],arms:[[88,0],[25,110]],ball:1},      // stiff-arm (fend): near arm locked out
-  juke:{lean:28,legs:[[48,60],[-38,30]],arms:[[50,60],[15,105]],ball:1},
-  celeb:{lean:-4,legs:[[8,10],[-10,30]],arms:[[170,5],[160,10]],lift:2,ball:0},
-  spike:{lean:30,legs:[[22,20],[-24,20]],arms:[[40,5],[-40,40]]},
-  down:{lean:0,legs:[[4,6],[-4,10]],arms:[[170,10],[150,20]],rot:90},         // face down, arms out
-  back:{lean:0,legs:[[10,20],[-6,30]],arms:[[-30,40],[20,40]],rot:-90},       // on the back
+const CELL=34,SCALE=2,SW=CELL*SCALE,SH=CELL*SCALE,OX=17*SCALE,OY=31*SCALE;
+const ART={
+stand:[
+ [12,13,"...HHHH.","..HHHHHH",".HHHHHFG",".HhHHFFG","..hhHHgG","NJJJJJ..","NJJJSJ..","NJJJJS..","NJJJJS..","NNNNNF..",".PPPPF..",".ppPP...",".ppPP...",".ppPP...",".ppPP...",".kkKK...",".kkKK...",".YYYYY.."]
+],
+ready:[
+ [12,14,"....HHHH.","...HHHHHH","..HHHHHFG","..HhHHFFG","...hhHHgG",".NJJJJJ..",".NJJJSJ..",".NJJJJS..",".NJJJJS..",".PPPPNNF.",".ppPPF.F.",".pp.PP...","pp..PP...","pp...PP..","kk..KK...","kk..KK...","YYY.YYY.."]
+],
+lineStance:[
+ [9,20,"............HHHH.","...........HHHHHH",".PPPNNNNNNHHHHHFG",".PPPJJJJJJHhHHFFG",".PPPJJJJJS.hhHHgG",".pPPJJJJJS.......","pp.PPP...NS......","pp...PP..FS......","kk..KK...FF......","kk..KK...FF......","YYY.YYY...F......"]
+],
+qbSet:[
+ [11,13,"....HHHH...","...HHHHHH..","..HHHHHFG..","..HhHHFFG..","...hhHHgG..",".NJJJJJ....",".NJJJSJ....",".NJJJJS.BBb",".NJJJJSFbBB",".NNNNNNF...","..PPPP.....","..ppPP.....","..pp.PP....",".pp..PP....",".pp...PP...","kk....KK...","kk....KK...","YYY...YYY.."]
+],
+catch:[
+ [11,12,"....HHHF.","...HHHHFH","..HHHHFFG","..HhHHSFG","...hhHSgG",".NJJJSJ..",".NJJJSJ..",".NJJJJJ..",".NJJJJJ..",".NNNNNN..","..PPPP...","..ppPP...","..ppPP...",".pp..PP..",".pp..PP..","kk...KK..","kk...KK..","YYY..YYY."]
+],
+stiffArm:[
+ [9,13,".......HHHH....","......HHHHHH...",".....HHHHHFG...",".....HhHHFFG...","......hhHHgG...","....NJJJJJ.....","....NJJJSSSSFFF","....NJJJJJ.....","....NJJJBBb....","....NNNNbBB....","....PPPP.......","....ppPP.......","...pp..PP......","...pp...PP.....","..pp.....PP....","kkk.......KK...","YYY.......KK...","..........YYY.."]
+],
+juke:[
+ [9,14,"....HHHH......","...HHHHHH.....","..HHHHHFG.....","..HhHHFFG.....","...hhHHgG.....","..NJJJJJ......",".FNJJJSJ......","..NJJJSBBb....","..NJJJSbBB....","..NNPPPP......","....ppPP......","...pp..PP.....","...pp...PP....","..pp.....PP...",".kk.......KK..","kk.........KK.","YYY........YYY"]
+],
+celebrate:[
+ [11,12,"F..HHHHHF","F.HHHHHFF",".NHhHHFSG","..NhhHSgG",".NJJJJS..",".NJJJSJ..",".NJJJJJ..",".NJJJJJ..",".NNNNNN..","..PPPP...","..ppPP...","..ppPP...",".pp.PP...",".pp.PP...",".kk.KK...",".kk.KK...",".YYYYYY.."]
+],
+spike:[
+ [11,12,"......BBb","...HHHbBB","..HHHHFH.",".HHHHFFG.",".HhHHSFG.","..hhHSgG.",".NJJSJJ..",".NJJSJJ..",".NJJJJJ..",".NJJJJJ..",".NNNNNNF.","..PPPP...","..ppPP...","..pp.PP..",".pp..PP..",".pp...PP.","kk....KK.","kk....KK.","YYY...YYY"],
+ [10,14,"........HHHH.",".......HHHHHH","......HHHHHFG","......HhHHFFG",".......hhHHgG","....NJJJJJ...","....NJJJSJ...","....NJJJJS...","....NJJJJS...","...PPPPNNNS..","...FpPP...F..","..pp..PP...F.","..pp...PP..F.",".pp.....PP...","kk......KK...","kk......KK...","YYY.....YYY.."]
+],
+kick:[
+ [11,13,"...HHHH.....","..HHHHHH....",".HHHHHFG....",".HhHHFFG....","..hhHHgG....",".NJJJJJ.....",".NJJSJJ.....",".NJSJJJ.....","FFSJJJJFF...",".NNNNNN.....","..PPPP..KKK.","..ppPPPPPYYY","..pp........","..pp........","..pp........","..kk........","..kk........","..YYY......."]
+],
+run:[
+ [10,13,"......HHHH.",".....HHHHHH","....HHHHHFG","....HhHHFFG",".....hhHHgG","...NJJJJJ..","...NJJSJJ..","...NJJJSJ..","...NJJJSFF.","..FNNNNNN..","...PPPP....","...ppPP....","..pp..PP...","..pp..PP...",".kk....PP..","kk......KK.","YYY.....KK.","........YYY"],
+ [12,14,"....HHHH.","...HHHHHH","..HHHHHFG","..HhHHFFG","...hhHHgG",".NJJJJJ..",".NJJSJJ..",".NJJSJJ..",".NJJSJJ..",".NNNNFN..",".PPPP....",".ppPP....",".kk.PP...","kk..PP...","YYY.KK...","....KK...","....YYY.."],
+ [13,13,"...HHHH.","..HHHHHH",".HHHHHFG",".HhHHFFG","..hhHHgG","NJJJJJ..","NJJSJJ..","NJSJJJ..","NJSJJJ..","NNFNNN..","PPPP....","ppPP....","..PPp...","..PP....","..PP....",".KKYY...","KK......","YYY....."],
+ [11,13,".....HHHH.","....HHHHHH","...HHHHHFG","...HhHHFFG","....hhHHgG","..NJJJJJ..","..NJJSJJ..","..NJSJJJ..","..NSJJJJ..","..FNNNNN..","..PPPP....","..ppPP....","...PPpp...","...PP.ppp.","..PP...kk.",".KK....kk.","KK.....YYY","YYY......."],
+ [10,13,"......HHHH.",".....HHHHHH","....HHHHHFG","....HhHHFFG",".....hhHHgG","...NJJJJJ..","...NJJSJJ..","...NJSJJJ..","...NSJJJJF.","..FFNNNNN..","...PPPP....","...ppPP....","...PPP.....","..PP.ppp...",".KK....pp..","KK......kk.","YYY.....kk.","........YYY"],
+ [12,14,"....HHHH.","...HHHHHH","..HHHHHFG","..HhHHFFG","...hhHHgG",".NJJJJJ..",".NJJSJJ..",".NJSJJJ..",".NSJJJJ..",".FNNNNN..",".PPPP....",".pPPP....",".KKpp....","KK..pp...","YYY.kk...","....kk...","....YYY.."],
+ [13,13,"...HHHH.","..HHHHHH",".HHHHHFG",".HhHHFFG","..hhHHgG","NJJJJJ..","NJJSJJ..","NJSJJJ..","NJSJJJ..","NNFNNN..","PPPP....","ppPP....",".ppPP...",".pKK....","..KK....",".kYYY...","kk......","YYY....."],
+ [11,13,".....HHHH.","....HHHHHH","...HHHHHFG","...HhHHFFG","....hhHHgG","..NJJJJJ..","..NJJSJJ..","..NJJSJJ..","..NJJSJJ..","..NNNNFN..","..PPPP....","..ppPP....","..pp.PPP..","..pp...PP.","..pp...KK.",".kk....KK.","kk.....YYY","YYY......."]
+],
+carry:[
+ [10,13,"......HHHH.",".....HHHHHH","....HHHHHFG","....HhHHFFG",".....hhHHgG","...NJJJJJ..","...NJJSJJ..","...NJJSBBb.","...NJJSbBB.","..FNNNNNN..","...PPPP....","...ppPP....","..pp..PP...","..pp..PP...",".kk....PP..","kk......KK.","YYY.....KK.","........YYY"],
+ [12,14,"....HHHH.","...HHHHHH","..HHHHHFG","..HhHHFFG","...hhHHgG",".NJJJJJ..",".NJJSJJ..",".NJJSBBb.",".NJJSbBB.",".NNNNNN..",".PPPP....",".ppPP....",".kk.PP...","kk..PP...","YYY.KK...","....KK...","....YYY.."],
+ [13,13,"...HHHH.","..HHHHHH",".HHHHHFG",".HhHHFFG","..hhHHgG","NJJJJJ..","NJJSJJ..","NJJSBBb.","NJJSbBB.","NNNNNN..","PPPP....","ppPP....","..PPp...","..PP....","..PP....",".KKYY...","KK......","YYY....."],
+ [11,13,".....HHHH.","....HHHHHH","...HHHHHFG","...HhHHFFG","....hhHHgG","..NJJJJJ..","..NJJSJJ..","..NJJSBBb.","..NJJSbBB.","..NNNNNN..","..PPPP....","..ppPP....","...PPpp...","...PP.ppp.","..PP...kk.",".KK....kk.","KK.....YYY","YYY......."],
+ [10,13,"......HHHH.",".....HHHHHH","....HHHHHFG","....HhHHFFG",".....hhHHgG","...NJJJJJ..","...NJJSJJ..","...NJJSBBb.","...NJJSbBB.","...NNNNNN..","...PPPP....","...ppPP....","...PPP.....","..PP.ppp...",".KK....pp..","KK......kk.","YYY.....kk.","........YYY"],
+ [12,14,"....HHHH.","...HHHHHH","..HHHHHFG","..HhHHFFG","...hhHHgG",".NJJJJJ..",".NJJSJJ..",".NJJSBBb.",".NJJSbBB.",".NNNNNN..",".PPPP....",".pPPP....",".KKpp....","KK..pp...","YYY.kk...","....kk...","....YYY.."],
+ [13,13,"...HHHH.","..HHHHHH",".HHHHHFG",".HhHHFFG","..hhHHgG","NJJJJJ..","NJJSJJ..","NJJSBBb.","NJJSbBB.","NNNNNN..","PPPP....","ppPP....",".ppPP...",".pKK....","..KK....",".kYYY...","kk......","YYY....."],
+ [11,13,".....HHHH.","....HHHHHH","...HHHHHFG","...HhHHFFG","....hhHHgG","..NJJJJJ..","..NJJSJJ..","..NJJSBBb.","..NJJSbBB.","..NNNNNN..","..PPPP....","..ppPP....","..pp.PPP..","..pp...PP.","..pp...KK.",".kk....KK.","kk.....YYY","YYY......."]
+],
+dive:[
+ [10,14,"........HHHH...",".......HHHHHH..","......HHHHHFG..","......HhHHFFG..",".......hhHHgG..","....NJJJJJSSFFF","....NJJJSSNFFF.","....NJJJJJ.....","....NJJJJJ.....","...PPPPNNN.....","...ppPP........","..ppPP.........","..ppPP.........",".ppPP..........","kkKK...........","kkKK...........","YYYYY.........."],
+ [7,18,"..............HHHH.",".............HHHHHH","............HHHHHFG","...PPPNNNNNNHhHHFFG","...PPPJJJJJJSSSFFFF","...PPPJJJJSS.......","...PPPJJJJJJ.......",".pppPP.............","kk.PP..............","kkPP...............","YKK................",".KK................",".YYY..............."],
+ [7,23,"..............HH....",".............hhHH...","YkkpPPPNNNNNNhHHHH..","Y...PPPJJJJJJHHHHHFF","....PPPJJJJJJHFHHH..","YKKPPPPJJJJSSgFFHH..","Y............SSSFFFF"],
+ [7,26,"..............HH....",".............hhHH...","YkkpPPPNNNNNNhHHHH..","Y...PPPJJJJJJHHHHHFF","....PPPJJJJJJHFHHH..","YKKPPPPJJJJSSgFFHH.."]
+],
+diveBall:[
+ [10,14,"........HHHH..",".......HHHHHH.","......HHHHHFG.","......HhHHFFG.",".......hhHHgG.","....NJJJJJNFFF","....NJJSJJ....","....NJJSBBb...","....NJJSbBB...","...PPPPNNN....","...ppPP.......","..ppPP........","..ppPP........",".ppPP.........","kkKK..........","kkKK..........","YYYYY........."],
+ [7,18,"..............HHHH.",".............HHHHHH","............HHHHHFG","...PPPNNNNNNHhHHFFG","...PPPJJJJJJ.hhHHgG","...PPPJJJJSJBBb....","...PPPJJJJJSbBB....",".pppPP......S......","kk.PP..............","kkPP...............","YKK................",".KK................",".YYY..............."],
+ [7,23,"..............HH...",".............hhHHFF","YkkpPPPNNNNNNhHHHH.","Y...PPPJJJJJJHHHHH.","....PPPJJJJJJHFHHH.","YKKPPPPJJJJSJBBbHH.","Y...........SbBBH.."],
+ [7,26,"..............HH...",".............hhHHFF","YkkpPPPNNNNNNhHHHH.","Y...PPPJJJJJJHHHHH.","....PPPJJJJJJHFHHH.","YKKPPPPJJJJSJBBbHH."]
+],
+tumble:[
+ [10,14,"........HHHH.",".......HHHHHH","......HHHHHFG","......HhHHFFG",".......hhHHgG","....NJJJJJ...","....NJJSJJ...","....NJJSBBb..","....NJJSbBB..","...PPPPNNN...","...ppPP......","..pp..PP.....","..pp..PP.....",".pp....PP....","kk.....KK....","YYY....KK....",".......YYY..."],
+ [7,18,"..............HHHH.",".............HHHHHH","............HHHHHFG","...PPPNNNNNNHhHHFFG","...PPPJJJJJJ.hhHHgG","...PPPJJJJSJBBb....","...PPPJJJJJSbBB....",".pppPP......S......","kk.PP..............","kkPP...............","YKK................",".KK................",".YYY..............."],
+ [7,25,"..............HH...",".............hhHHFF","YkkpPPPNNNNNNhHHHH.","Y...PPPJJJJJJHHHHH.","....PPPJJJJJJHFHHH.","YKKPPPPJJJJSJBBbHH.","Y...........SbBBH.."],
+ [7,26,"..............HH...",".............hhHHFF","YkkpPPPNNNNNNhHHHH.","Y...PPPJJJJJJHHHHH.","....PPPJJJJJJHFHHH.","YKKPPPPJJJJSJBBbHH."]
+],
+trip:[
+ [10,13,"....HHHH.....","...HHHHHH....","..HHHHHFG....","..HhHHFFG....","FF.hhHHgGF...","..SSJJJJ.....","..NJSJJJ.....","..NJJJJJ.....","..NJJJJJ.....","..NNNNNN.....","...PPPP......","...ppPP......","...pp.PPP....","....pp..PP...","....pp...KKK.",".....kk...YYY",".....kk......",".....YYY....."],
+ [8,15,"...F......F.....","...F......F.....","..HHFH...N......",".HHHSHH..N......","HHHHHSG.N.......","HhHHFFSJJJ......",".hhHHgGJJJ......",".....NJJJJ......",".....NNNPPP.....","........PPP.....",".........pPP....","..........pPP...","..........ppPP..","...........ppKK.","...........kkKK.","...........YYYYY"],
+ [8,22,"........F..F........","........F..F........",".......S..N.........",".HGGG..S..N.........","HHFFg..S.N.......Ykk","HHHFHJJSJJJPPP.ppY..","HHHHHJJJJJJPPPpp....","HHHHhJJJJJJPPP......",".HHhhNNNNNNPPPPPPYKK","..HH.............Y.."],
+ [8,23,"........F..F........","........F..F........",".......S..N.........",".HGGG..S..N.........","HHFFg..S.N.......Ykk","HHHFHJJSJJJPPP.ppY..","HHHHHJJJJJJPPPpp....","HHHHhJJJJJJPPP......",".HHhhNNNNNNPPPPPPYKK"]
+],
+down:[
+ [7,26,"..............HH....",".............hhHH...","YkkpPPPNNNNNNhHHHH..","Y...PPPJJJJJJHHHHHFF","....PPPJJJJJJHFHHH..","YKKPPPPJJJJSSgFFHH.."]
+],
+onBack:[
+ [8,23,"........F..F........","........F..F........",".......S..N.........",".HGGG..S..N.........","HHFFg..S.N.......Ykk","HHHFHJJSJJJPPP.ppY..","HHHHHJJJJJJPPPpp....","HHHHhJJJJJJPPP......",".HHhhNNNNNNPPPPPPYKK"]
+],
+throw:[
+ [10,13,"BBb..HHHH..","bBB.HHHHHH.",".F.HHHHHFG.",".F.HhHHFFG.","..F.hhHHgG.","..SSJJJJ...","..NJSSJJ...","..NJJJJJNFF","..NJJJJJ...","..NNNNNN...","...PPPP....","...ppPP....","..pp..PP...","..pp...PP..",".pp.....PP.","kk......KK.","kk......KK.","YYY.....YYY"],
+ [10,13,"......HHHH..",".....HHHHHH.","....HHHHHFGF","....HhHHFFF.",".....hhHHSG.","...NJJJSS...","...NJJSJJ...","...NJJJJJ...","...NJJJJJ...","..FNNNNNN...","..FPPPP.....","...ppPP.....","..pp..PP....","..pp...PP...",".pp.....PP..","kk......KK..","kk......KK..","YYY.....YYY."],
+ [10,14,"........HHHH.",".......HHHHHH","......HHHHHFG","......HhHHFFG",".......hhHHgG","....NJJJJJ...","....NJJJSJ...","....NJJJJS...","....NJJJJJS..","...PPPPNNNF..","...FpPP...F..","..pp..PP..F..","..pp...PP....",".pp.....PP...","kk......KK...","kk......KK...","YYY.....YYY.."]
+],
+kneel:[
+ [10,15,"......HHHH.",".....HHHHHH","....HHHHHFG","....HhHHFFG",".....hhHHgG","...NJJJJJ..","...NJJJSJ..","...NJJJSBBb","...NJJJSbBB","...NNNNNN..","...PPPP....","...ppPP....","..pp..PPP..","..pp...KK..","kkk....KK..","YYY....YYY."],
+ [10,16,"......HHHH.",".....HHHHHH","....HHHHHFG","....HhHHFFG",".....hhHHgG","...NJJJJJ..","...NJJJSJ..","...NJJJSBBb","...NJJJSbBB","...NNNNNN..","...PPPP....","...ppPPPPP.","...pp...KK.","kkkkp...KK.","YYY.....YYY"]
+],
+slide:[
+ [11,14,"..HHHH......",".HHHHHH.....","HHHHHFG.....","HhHHFFG.....",".hhHHgG.....","NJJJJJ......","NJJJSJ......","NJJJSBBb....","NJJJSbBB....","NNNNNN......","F.PPPP......","..ppPP......","...ppPPP....","...pp..PP...","....pp..KKK.",".....kkk.YYY","......YYY..."],
+ [9,19,"..HHHH..........",".HHHHHH.........","HHHHHFG.........","HhHHFFG.........",".hhHHgG.........","..NJJSJBBb......","..NJJJSbBB......",".NNNNNSPPpp.....","F.....PPPPPpkYkk","F.........PPKYKK",".............Y.."],
+ [9,18,".....BBb........",".....bBB........","..HHHF..........",".HHHHFH.........","HHHHSFG.........","HhHHSFG.........",".hhHSgG.........","..NJSJJ.........","..NJJJPPP.......",".NNNNNPPPpp.....","F.....PPPPPpkYkk","F.........PPKYKK",".............Y.."]
+],
+signal:[
+ [12,13,"...HHHH.","..HHHHHH",".HHHHHFG",".HhHHFFG","..hhHHgG","NJJJJJ..","NJJJSJ..","NJJJJS..","NJJJJS..","NNNNNNF.",".PPPP...",".ppPP...",".ppPP...",".ppPP...",".ppPP...",".kkKK...",".kkKK...",".YYYYY.."],
+ [12,13,"...HHHH....","..HHHHHH...",".HHHHHFG...",".HhHHFFG...","..hhHHgG...","NJJJJJ.....","NJJJSSSSFFF","NJJJJJ.....","NJJJJJ.....","NNNNNN.....",".PPPP......",".ppPP......",".ppPP......","pp..PP.....","pp..PP.....","kk..KK.....","kk..KK.....","YYY.YYY...."],
+ [12,13,"...HHHH...","..HHHHHH..",".HHHHHFG.F",".HhHHFFGF.","..hhHHgS..","NJJJJSS...","NJJJSJ....","NJJJJJ....","NJJJJJ....","NNNNNN....",".PPPP.....",".ppPP.....",".ppPP.....","pp..PP....","pp..PP....","kk..KK....","kk..KK....","YYY.YYY..."]
+],
+getUp:[
+ [8,21,".............HHHH.","............HHHHHH",".....NNNNNNHHHHHFG","..PPPJJJJJJHhHHFFG","..PPPJJJJJS.hhHHgG","..PPPJJJJJJS......","..ppPP....NS......","..ppPP....FF......","kkKKK.....FF......","YYYYY............."],
+ [10,16,"......HHHH.",".....HHHHHH","....HHHHHFG","....HhHHFFG",".....hhHHgG","...NJJJJJ..","...NJJJSJ..","...NJJJJS..","...NJJJJS..","...NNNNNF..","...PPPP.F..","...ppPPPPP.","...pp...KK.","kkkkp...KK.","YYY.....YYY"],
+ [12,14,"....HHHH.","...HHHHHH","..HHHHHFG","..HhHHFFG","...hhHHgG",".NJJJJJ..",".NJJJSJ..",".NJJJJS..",".NJJJJS..",".NNNNNF..",".PPPP.F..",".ppPP....","pp..PP...","pp...PP..","kk...KK..","kk...KK..","YYY..YYY."]
+],
+leap:[
+ [12,15,"....HHHH.","...HHHFHH","..HHHHFFG","..HhHSFFG","...hhSHgG",".NJJSJJ..",".NJJJJJ..",".NJJJJJ..",".NJJJJJ..",".NNNNNN..",".PPPP....",".ppPP....","pp..PP...","pp...PP..","kk..KK...","YYY.YYY.."],
+ [12,5,".....BBb","...HHbBB","..HHHHFH",".HHHHHFG",".HhHHSFG","..hhHSgG","NJJJSJ..","NJJJSJ..","NJJJJJ..","NJJJJJ..","NNNNNN..",".PPPP...",".ppPP...",".pp.PP..","pp...PP.","pp..KK..",".kkkKK..","..YYYYY."],
+ [10,14,"......HHHH..",".....HHHHHH.","....HHHHHFG.","....HhHHFFG.",".....hhHHgG.","...NJJJJJ...","...NJJSJJ...","...NJJSBBb..","...NJJSbBB..","..FNNNNNN...","..FPPPP.....","...ppPP.....","..pp..PPP...",".pp.....PP..","kk.......KK.","kk.......KK.","YYY......YYY"]
+],
+engage:[
+ [10,14,"........HHHH..",".......HHHHHH.","......HHHHHFG.","......HhHHFFG.",".......hhHHgG.","....NJJJJJ....","....NJJJSSSSFF","....NJJJJJN...","....NJJJJJ.FF.","...PPPPNNN....","...ppPP.......","..pp..PP......","..pp...PP.....",".pp.....PP....","kk......KK....","kk......KK....","YYY.....YYY..."],
+ [9,14,"..........HHHH.",".........HHHHHH","........HHHHHFG","........HhHHFFG",".........hhHHgG",".....NJJJJJ....",".....NJJJSSNFFF",".....NJJJJJSSFF",".....NJJJJJ....","....PPPPNNN....","....ppPP.......","...pp..PP......","..pp...PP......",".pp.....PP.....","kk.......KK....","kk........KK...","YYY.......YYY.."]
+],
 };
-// run cycle, 8 frames. carry=1 tucks the ball under the far... near arm stays pumping, far arm carries
-for(let i=0;i<8;i++){const t=i/8*2*Math.PI,s=Math.sin(t),c=Math.cos(t),kb=a=>18+52*Math.max(0,a);
-  const leg=ph=>{const ss=Math.sin(t+ph),cc=Math.cos(t+ph);return[40*ss,kb(-cc)]};
-  P["run"+i]={lean:16,legs:[leg(0),leg(Math.PI)],arms:[[-42*s,80],[42*s,80]],bob:Math.abs(c)>.7?0:1};
-  P["carry"+i]={lean:18,legs:[leg(0),leg(Math.PI)],arms:[[-42*s,80],[28,115]],bob:Math.abs(c)>.7?0:1,ball:1}}
-// tackles and falls: 4 frames each, body tipping over
-const tip=(name,base,from,to,lift)=>{for(let i=0;i<4;i++){const r=i/3;P[name+i]={...base,rot:from+(to-from)*r,lift:lift?Math.sin(r*Math.PI)*lift:0}}};
-tip("dive",{lean:10,legs:[[-10,10],[-30,20]],arms:[[150,10],[135,20]]},10,88,4);          // tackler launches and lands
-tip("fall",{lean:10,legs:[[10,30],[-25,40]],arms:[[110,40],[30,110]],ball:1},5,88,0);     // carrier goes down forward
-tip("sack",{lean:-10,legs:[[35,20],[10,40]],arms:[[120,30],[60,40]]},-8,-88,1);         // QB driven onto his back
-tip("trip",{lean:-5,legs:[[30,10],[-10,20]],arms:[[120,40],[160,20]]},-5,-88,0);          // beaten defender falls back
-tip("bdive",{lean:10,legs:[[-10,10],[-30,20]],arms:[[150,10],[30,115]],ball:1},10,85,3);  // carrier dives forward
-
-// ---- looks: colours for one team kit + one player
-const MASK="#8e9096",SHOE="#151515",OUT="#0c0c10";
-function kit(team,away){const c1=team.c1,c2=team.c2;
-  if(away)return{helm:c1,stripe:c2,jers:"#f4f4f4",trim:lum(c1)<.75?c1:c2,num:lum(c1)<.75?c1:c2,pants:lum(c2)>.35?c2:"#d8d8d8",sock:c1};
-  const num=Math.abs(lum(c2)-lum(c1))>.18?c2:lum(c1)>.5?"#111111":"#ffffff";
-  return{helm:c1,stripe:c2,jers:c1,trim:c2,num,pants:lum(c2)>.55?c2:"#e8e8e8",sock:c1}}
-// pick the away kit for the defense when both teams' main colours are close
-function clash(a,b){const A=hex(a.c1),B=hex(b.c1);return Math.hypot(A[0]-B[0],A[1]-B[1],A[2]-B[2])<110}
-
-// ---- drawing one pose into a small canvas
-function pts(p){ // returns joints in sprite px (y down), facing +x, before ground fit
-  const hip={x:0,y:-11},Lt=9,Lth=5.6,Lsh=5.6,Lua=4,Lfa=3.9,lean=p.lean*R;
-  const lg=([a,b])=>{const A=a*R,S=(a-b)*R,k={x:hip.x+Math.sin(A)*Lth,y:hip.y+Math.cos(A)*Lth};return{k,f:{x:k.x+Math.sin(S)*Lsh,y:k.y+Math.cos(S)*Lsh}}};
-  const neck={x:hip.x+Math.sin(lean)*Lt,y:hip.y-Math.cos(lean)*Lt},sh={x:hip.x+Math.sin(lean)*(Lt-1.6),y:hip.y-Math.cos(lean)*(Lt-1.6)};
-  const am=([a,b])=>{const A=(a+p.lean*.5)*R,F=(a+b+p.lean*.5)*R,e={x:sh.x+Math.sin(A)*Lua,y:sh.y+Math.cos(A)*Lua};return{e,h:{x:e.x+Math.sin(F)*Lfa,y:e.y+Math.cos(F)*Lfa}}};
-  const head={x:neck.x+Math.sin(lean)*3.6,y:neck.y-Math.cos(lean)*3.6};
-  return{hip,neck,sh,head,L:p.legs.map(lg),A:p.arms.map(am),lean}}
-function rotp(o,c,a){const s=Math.sin(a),k=Math.cos(a),x=o.x-c.x,y=o.y-c.y;return{x:c.x+x*k-y*s,y:c.y+x*s+y*k}}
-function build(lk,pose){
-  const p=P[pose]||P.stand,J=pts(p),rot=(p.rot||0)*R,ctr={x:0,y:-11};
-  // rotate everything about the hips, then sit the lowest point on the ground
-  const map=o=>rotp(o,ctr,rot),all=[J.hip,J.neck,J.sh,J.head,...J.L.flatMap(l=>[l.k,l.f]),...J.A.flatMap(a=>[a.e,a.h])].map(map);
-  const low=Math.max(...all.map(o=>o.y))+(p.rot?3.2:1.4),dy=-low-(p.lift||0)-(p.bob||0)*.8;
-  const T=o=>{const q=map(o);return{x:q.x+OX,y:q.y+OY+dy}};
-  // our own rasteriser: a pixel is painted when its centre is inside the shape, so edges stay hard (no blending)
-  const px=new Array(SW*SH).fill(null);
-  const seg=(a,b,w,c)=>{const r=w/2,x0=Math.max(0,Math.floor(Math.min(a.x,b.x)-r)),x1=Math.min(SW-1,Math.ceil(Math.max(a.x,b.x)+r)),y0=Math.max(0,Math.floor(Math.min(a.y,b.y)-r)),y1=Math.min(SH-1,Math.ceil(Math.max(a.y,b.y)+r));
-    const dx=b.x-a.x,dy2=b.y-a.y,L=dx*dx+dy2*dy2||1e-6;for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const cx=x+.5,cy=y+.5;let t=((cx-a.x)*dx+(cy-a.y)*dy2)/L;t=t<0?0:t>1?1:t;if(Math.hypot(cx-a.x-t*dx,cy-a.y-t*dy2)<=r)px[y*SW+x]=c}};
-  const disc=(o,r,ang,f)=>{for(let y=Math.floor(o.y-r-1);y<=o.y+r+1;y++)for(let x=Math.floor(o.x-r-1);x<=o.x+r+1;x++){if(x<0||y<0||x>=SW||y>=SH)continue;const cx=x+.5-o.x,cy=y+.5-o.y;
-    const lx=cx*Math.cos(-ang)-cy*Math.sin(-ang),ly=cx*Math.sin(-ang)+cy*Math.cos(-ang),c=f(lx,ly,Math.hypot(cx,cy));if(c)px[y*SW+x]=c}};
-  const dark=c=>shade(c,.7);
-  const leg=(l,f)=>{const hp=T(J.hip),kn=T(l.k),ft=T(l.f);seg(hp,kn,3.6,f?dark(lk.pants):lk.pants);seg(kn,ft,2.8,f?dark(lk.sock):lk.sock);
-    const fw=rotp({x:2.2,y:0},{x:0,y:0},rot);seg({x:ft.x-.3*fw.x,y:ft.y-.3*fw.y},{x:ft.x+fw.x,y:ft.y+fw.y},2.2,SHOE)};
-  const arm=(a,f)=>{const s=T(J.sh),e=T(a.e),h=T(a.h);seg(s,e,3,f?dark(lk.jers):lk.jers);seg(e,h,2.3,f?dark(lk.skin):lk.skin);seg(h,h,2.4,f?dark(lk.glove):lk.glove)};
-  leg(J.L[1],1);arm(J.A[1],1);
-  const hp=T(J.hip),sh=T(J.sh),nk=T(J.neck),up={x:Math.sin(J.lean),y:-Math.cos(J.lean)};
-  seg(hp,sh,6.6,lk.jers);                                                           // torso
-  seg(T(J.hip),T(J.hip),5.4,lk.pants);                                              // seat of the pants
-  seg(T({x:J.sh.x-.6,y:J.sh.y+.4}),T({x:J.neck.x+.5,y:J.neck.y+.3}),8,lk.jers);     // shoulder pads
-  leg(J.L[0],0);
-  // helmet (seen from the side): shell, stripe along the crown, face opening, mask, shine
-  const hd=T(J.head),ha=J.lean+rot,HR=3.9;
-  disc(hd,HR,ha,(x,y,d)=>{if(d>HR)return null;if(x>2.6&&y>-.8&&y<2.6)return MASK;if(x>1.2&&y>-.8&&y<2.2)return lk.skin;
-    if(y<-1.6&&Math.abs(x+.2)<.9)return lk.stripe;if(x<-1.2&&x>-2.6&&y<-1.2&&y>-2.8)return shade(lk.helm,1.6);if(y>2.4&&x<.6&&x>-2)return dark(lk.helm);return lk.helm});
-  arm(J.A[0],0);
-  // number on the chest when the body is fairly upright
-  const tl=p.lean+(p.rot||0);if(lk.no!=null&&Math.abs(tl)<40){const c=T({x:J.hip.x+up.x*5.4,y:J.hip.y+up.y*5.4}),s=String(lk.no),w=s.length*4-1,x0=Math.round(c.x-w/2),y0=Math.round(c.y-2.6);
-    const ds=lk.mir?s.split("").reverse():s.split("");ds.forEach((ch,j)=>{const g=DG[+ch];for(let r=0;r<5;r++)for(let q=0;q<3;q++){if(g[r*3+(lk.mir?2-q:q)]!="1")continue;const xx=x0+j*4+q,yy=y0+r;if(xx<0||yy<0||xx>=SW||yy>=SH)continue;const i=yy*SW+xx;if(px[i]==lk.jers)px[i]=lk.num}})}
-  const cv=document.createElement("canvas");cv.width=SW;cv.height=SH;const k=cv.getContext("2d");if(!k||!k.createImageData)return null;
-  const im=k.createImageData(SW,SH);if(!im||!im.data)return null;const d=im.data,o=hex(OUT),cc={};
-  for(let i=0;i<SW*SH;i++){const c=px[i];if(c){const v=cc[c]||(cc[c]=hex(c));d[i*4]=v[0];d[i*4+1]=v[1];d[i*4+2]=v[2];d[i*4+3]=255;continue}
-    const x=i%SW,y=(i-x)/SW;if((x>0&&px[i-1])||(x<SW-1&&px[i+1])||(y>0&&px[i-SW])||(y<SH-1&&px[i+SW])){d[i*4]=o[0];d[i*4+1]=o[1];d[i*4+2]=o[2];d[i*4+3]=235}}
-  k.putImageData(im,0,0);
-  const bh=p.ball!=null?T(J.A[p.ball].h):null;
-  return{c:cv,ox:OX,oy:OY,hand:bh?[bh.x-OX,bh.y-OY]:null}}
-
+// where the ball sits in frames that carry it ([x, y] in the cell, or null)
+const HANDS={"qbSet":[[20,21]],"stiffArm":[[18,22]],"juke":[[17,22]],"spike":[[18,13],null],"carry":[[18,21],[18,22],[18,21],[18,21],[18,21],[18,22],[18,21],[18,21]],"diveBall":[[19,22],[20,24],[21,29],[21,32]],"tumble":[[19,22],[20,24],[21,31],[21,32]],"throw":[[11,14],null,null],"kneel":[[19,23],[19,24]],"slide":[[17,22],[17,25],[15,19]],"leap":[null,[18,6],[18,22]]};
+const SKINS=['#f1c7a0','#d9a066','#a86b42','#6e432a'];
+const FIXED={G:'#9e9e9e',g:'#808080',B:'#7a3b12',b:'#4a240b',W:'#ffffff',w:'#d8d8d8',a:'rgba(255,255,255,.52)',x:'rgba(38,38,38,.48)'};
+const rgb=h=>{h=String(h||'#ffffff').replace('#','');if(h.length===3)h=h.replace(/./g,'$&$&');return [0,2,4].map(i=>parseInt(h.slice(i,i+2),16));};
+const shade=(h,f)=>'#'+rgb(h).map(v=>Math.round(v*f).toString(16).padStart(2,'0')).join('');
+function palette(team,away,skin){
+ const c1=team&&team.c1||'#2455cc',c2=team&&team.c2||'#ffffff';
+ // Change kit colours here.
+ const jersey=away?'#f4f4f4':c1, pants=away?'#d8d8d8':c2, helmet=away?c1:c2, sock=away?c1:c2, shoe='#222222';
+ const face=typeof skin==='string'&&skin[0]==='#'?skin:SKINS[Number.isInteger(skin)?Math.abs(skin)%SKINS.length:1];
+ return {...FIXED,J:jersey,S:shade(jersey,.76),N:shade(jersey,.5),F:face,H:helmet,h:shade(helmet,.55),
+  P:pants,p:shade(pants,.66),o:shade(pants,.42),K:sock,k:shade(sock,.6),Y:shoe};
+}
+function draw(frame,pal){
+ const cv=document.createElement('canvas');cv.width=SW;cv.height=SH;
+ const c=cv.getContext('2d');if(!c)return null;const [x0,y0,...rows]=frame;
+ rows.forEach((row,y)=>{for(let x=0;x<row.length;x++){const k=row[x];if(k==='.')continue;
+  c.fillStyle=pal[k];c.fillRect((x0+x)*SCALE,(y0+y)*SCALE,SCALE,SCALE);}});
+ return cv;
+}
+// pose names the game asks for -> animation in ART (numbered poses like run3 pick that frame)
+const POSES={block:'engage',three:'lineStance',qbset:'qbSet',stiff:'stiffArm',celeb:'celebrate',back:'onBack',fall:'tumble',sack:'tumble',bdive:'diveBall'};
+function resolve(pose){
+ const m=/^([a-z]+?)(\d+)$/i.exec(pose||'stand');let name=m?m[1]:(pose||'stand'),n=m?+m[2]:0;
+ name=ART[name]?name:POSES[name]||'stand';const list=ART[name];n=Math.min(n,list.length-1);
+ return {name,n,data:list[n],hand:(HANDS[name]||[])[n]||null};
+}
 const cache=new Map();
-function get(team,away,skin,no,pose,mir){const key=team.id+(away?"a":"h")+skin+"|"+no+"|"+pose+(mir?"m":"");let f=cache.get(key);
-  if(f===undefined){const lk={...kit(team,away),skin,glove:"#efefef",no,mir};f=build(lk,pose);cache.set(key,f)}return f}
-// football: 7x5 with laces, drawn at 8 angles
+// mir is ignored: the game flips the finished sprite itself
+function get(team,away,skin,no,pose,mir){
+ const f=resolve(pose),pal=palette(team,away,skin),key=[f.name,f.n,pal.J,pal.H,pal.P,pal.K,pal.F].join('|');
+ if(!cache.has(key)){const c=draw(f.data,pal);cache.set(key,c?{c,ox:OX,oy:OY,hand:f.hand?[(f.hand[0]+.5)*SCALE-OX,(f.hand[1]+.5)*SCALE-OY]:null,ball:!!f.hand}:null);}
+ return cache.get(key);
+}
+// football in flight: small ball at 16 angles
 const balls=[];
-function ball(a){const i=((Math.round(a/(Math.PI/8))%16)+16)%16;if(balls[i]!==undefined)return balls[i];const cv=document.createElement("canvas");cv.width=11;cv.height=11;const k=cv.getContext("2d");
-  if(!k||!k.getImageData){balls[i]=null;return null}k.translate(5.5,5.5);k.rotate(i*Math.PI/8);k.fillStyle="#7a3b12";k.beginPath();k.ellipse(0,0,4.2,2.6,0,0,7);k.fill();k.fillStyle="#fff";k.fillRect(-1.5,-.5,3,1);k.fillStyle="#a8582a";k.fillRect(-2.6,-1.8,1.2,1);
-  const im=k.getImageData(0,0,11,11);if(!im||!im.data){balls[i]=null;return null}const d=im.data;for(let j=3;j<d.length;j+=4)d[j]=d[j]<110?0:255;k.putImageData(im,0,0);balls[i]=cv;return cv}
-window.RGS={get,ball,clash,poses:P,SW,SH};
+function ball(a){const i=((Math.round((a||0)/(Math.PI/8))%16)+16)%16;if(balls[i]!==undefined)return balls[i];const cv=document.createElement('canvas');cv.width=11;cv.height=11;const c=cv.getContext('2d');
+ if(!c||!c.getImageData){balls[i]=null;return null}c.translate(5.5,5.5);c.rotate(i*Math.PI/8);c.fillStyle='#7a3b12';c.beginPath();c.ellipse(0,0,3.4,2.1,0,0,Math.PI*2);c.fill();c.fillStyle='#fff';c.fillRect(-1,-.5,2,1);
+ const im=c.getImageData(0,0,11,11);if(!im||!im.data){balls[i]=null;return null}const d=im.data;for(let j=3;j<d.length;j+=4)d[j]=d[j]<110?0:255;c.putImageData(im,0,0);balls[i]=cv;return cv}
+function clash(a,b){const A=rgb(a&&a.c1||'#000'),B=rgb(b&&b.c1||'#fff');return Math.hypot(A[0]-B[0],A[1]-B[1],A[2]-B[2])<110;}
+window.RGS={get,ball,clash,poses:ART,aliases:POSES,SW,SH};
 })();
